@@ -23,12 +23,16 @@ if [ -z "$node_bin" ]; then
   return 1 2>/dev/null || exit 1
 fi
 
-pnpm_native="$HOME/.cache/node/corepack/v1/pnpm/$pnpm_version/pnpm-native"
-if [ ! -x "$pnpm_native" ]; then
-  "$HOME/.cache/node/corepack/v1/pnpm/$pnpm_version/pnpm" -v >/dev/null 2>&1
+pnpm_dir="$HOME/.cache/node/corepack/v1/pnpm/$pnpm_version"
+pnpm_native="$pnpm_dir/pnpm-native"
+if [ ! -x "$pnpm_dir/pnpm" ]; then
+  COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack "pnpm@$pnpm_version" -v >/dev/null 2>&1
+fi
+if [ ! -x "$pnpm_native" ] && [ -x "$pnpm_dir/pnpm" ]; then
+  "$pnpm_dir/pnpm" -v >/dev/null 2>&1
 fi
 if [ ! -x "$pnpm_native" ]; then
-  echo "build-env: pnpm $pnpm_version native binary missing; run: COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm@$pnpm_version -v" >&2
+  echo "build-env: could not fetch pnpm $pnpm_version; run: corepack pnpm@$pnpm_version -v, then $pnpm_dir/pnpm -v" >&2
   return 1 2>/dev/null || exit 1
 fi
 shim_dir="${TMPDIR:-/tmp}/t3-build-shims"
