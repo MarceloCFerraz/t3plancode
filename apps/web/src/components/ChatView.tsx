@@ -2,6 +2,7 @@ import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
+import { useComposerPlanMode } from "./chat/composerPlanMode";
 import {
   draftRuntimeModeLimitsInstance,
   draftSupportedRuntimeModes,
@@ -193,7 +194,7 @@ import {
 import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { type LegendListRef } from "@legendapp/list/react";
 import { useWorkspaceRevision } from "../hooks/useWorkspaceRevision";
-import { DEFAULT_INTERACTION_MODE, type ChatMessage } from "../types";
+import type { ChatMessage } from "../types";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useTheme } from "../hooks/useTheme";
 import { copyThreadReference } from "../lib/copyThreadReference";
@@ -1615,6 +1616,12 @@ export default function ChatView(props: ChatViewProps) {
   const selectedProvider = selectedProviderEntry?.driverKind ?? requestedDriverKind;
   const activeProviderInstanceId = selectedProviderEntry?.instanceId ?? null;
   const activeProviderStatus = selectedProviderEntry?.snapshot ?? null;
+  const composerPlanMode = useComposerPlanMode({
+    draftTarget: composerDraftTarget,
+    isLocalDraftThread,
+    threadInteractionMode: activeThread?.interactionMode,
+    provider: multipleModelSelections?.length ? null : activeProviderStatus,
+  });
   const activeUsageModel =
     [
       composerModelSelectionApplies ? composerSelectedModelSelection : null,
@@ -2226,7 +2233,7 @@ export default function ChatView(props: ChatViewProps) {
         threadId: activeThreadId,
         message: { messageId: newMessageId(), role: "user", text, attachments: [] },
         runtimeMode,
-        interactionMode: DEFAULT_INTERACTION_MODE,
+        interactionMode: composerPlanMode.interactionMode,
         dispatchMode: "queue",
       },
     });
@@ -2807,6 +2814,7 @@ export default function ChatView(props: ChatViewProps) {
     activeProjectCwd,
     serverConfig,
     runtimeMode,
+    interactionMode: composerPlanMode.interactionMode,
     isWorking,
     // A waiting run is checkpoint drain; Stop there reaches its background work.
     runIsLive: (isWorking && activeRuntime?.status !== "waiting") || phase === "connecting",
@@ -3357,6 +3365,7 @@ export default function ChatView(props: ChatViewProps) {
     threadDetailLoading,
     activeEnvironmentUnavailable,
     runtimeMode,
+    interactionMode: composerPlanMode.interactionMode,
     localCheckoutBranchMismatch,
     composerRef,
     persistThreadSettingsForNextTurn,
@@ -3384,6 +3393,7 @@ export default function ChatView(props: ChatViewProps) {
     knownIsGitRepo,
     phase,
     runtimeMode,
+    interactionMode: composerPlanMode.interactionMode,
     sendEnvMode,
     worktreeRepositories,
     startFromOrigin,
@@ -4314,6 +4324,7 @@ export default function ChatView(props: ChatViewProps) {
                                 permissionsShownInStrip={
                                   showComposerContextStrip && !isServerThread
                                 }
+                                planMode={composerPlanMode.control}
                                 promptRef={promptRef}
                                 composerImagesRef={composerImagesRef}
                                 composerFilesRef={composerFilesRef}
@@ -4432,6 +4443,7 @@ export default function ChatView(props: ChatViewProps) {
                                             )}
                                             cwd={gitCwd}
                                             onRuntimeModeChange={handleRuntimeModeChangeStable}
+                                            planMode={composerPlanMode.control}
                                           />
                                         ),
                                       })}

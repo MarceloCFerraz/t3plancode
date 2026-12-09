@@ -71,6 +71,7 @@ function ContextPermissions() {
       instanceId={undefined}
       cwd={null}
       onRuntimeModeChange={setMode}
+      planMode={null}
     />
   );
 }
@@ -96,4 +97,50 @@ it("opens permissions directly from the context strip and applies a supported mo
     .toHaveAttribute("aria-checked", "true");
   await userEvent.keyboard("{Escape}");
   await expect.element(trigger).toHaveFocus();
+});
+
+function PlanModePermissions(props: { readonly planModeSupported: boolean }) {
+  const [planMode, setPlanMode] = useState(false);
+  return (
+    <ComposerContextPermissions
+      environmentId={null}
+      runtimeMode="approval-required"
+      supportedRuntimeModes={undefined}
+      instanceId={undefined}
+      cwd={null}
+      onRuntimeModeChange={() => {}}
+      planMode={props.planModeSupported ? { enabled: planMode, onChange: setPlanMode } : null}
+    />
+  );
+}
+
+it("switches plan mode from the permissions picker and tags the chip with it", async () => {
+  await using screen = await render(<PlanModePermissions planModeSupported />, { router: false });
+  const trigger = screen.getByRole("button", { name: "Permissions: Supervised" });
+  await expect.element(trigger).toHaveTextContent("Supervised");
+  await userEvent.click(trigger);
+  const planSwitch = page.getByRole("menuitemcheckbox", { name: /Plan first/ });
+  await expect.element(planSwitch).toHaveAttribute("aria-checked", "false");
+  await userEvent.click(planSwitch);
+  await expect.element(planSwitch).toHaveAttribute("aria-checked", "true");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(trigger).toHaveTextContent("SupervisedPlan");
+  await userEvent.click(trigger);
+  await userEvent.click(planSwitch);
+  await expect.element(planSwitch).toHaveAttribute("aria-checked", "false");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(trigger).toHaveTextContent("Supervised");
+});
+
+it("offers no plan switch for a provider without plan mode", async () => {
+  await using screen = await render(<PlanModePermissions planModeSupported={false} />, {
+    router: false,
+  });
+  await userEvent.click(screen.getByRole("button", { name: "Permissions: Supervised" }));
+  await expect
+    .element(page.getByRole("menuitemradio", { name: "Supervised" }))
+    .toHaveAttribute("aria-checked", "true");
+  await expect
+    .element(page.getByRole("menuitemcheckbox", { name: /Plan first/ }))
+    .not.toBeInTheDocument();
 });

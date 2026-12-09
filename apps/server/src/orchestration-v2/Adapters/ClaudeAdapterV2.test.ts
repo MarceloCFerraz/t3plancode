@@ -309,6 +309,21 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
     assert.isUndefined(options.extraArgs?.["dangerously-skip-permissions"]);
   });
 
+  it.each(["--permission-mode acceptEdits", "--dangerously-skip-permissions"])(
+    "starts a plan-mode turn in plan despite %s",
+    (launchArgs) => {
+      const options = ClaudeAdapterV2.makeClaudeQueryOptions({
+        modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+        nativeThreadId: "native-plan-over-launch-args",
+        resume: false,
+        cwd: "/workspace",
+        permissionMode: "plan",
+        settings: { ...AUTO_COMPACT_CLAUDE_SETTINGS, launchArgs },
+      });
+      assert.equal(options.permissionMode, "plan");
+    },
+  );
+
   it("passes the thread's other folders and every --add-dir and --plugin-dir launch directory to Claude", () => {
     const options = ClaudeAdapterV2.makeClaudeQueryOptions({
       modelSelection: CLAUDE_TEST_MODEL_SELECTION,

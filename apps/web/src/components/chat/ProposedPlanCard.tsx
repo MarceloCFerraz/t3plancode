@@ -39,9 +39,12 @@ import { projectEnvironment } from "~/state/projects";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
+import type { ProposedPlan } from "../../types";
+import { useApproveProposedPlan } from "./useApproveProposedPlan";
 
 export const ProposedPlanCard = memo(function ProposedPlanCard({
   planMarkdown,
+  plan,
   environmentId,
   threadRef,
   cwd,
@@ -50,6 +53,8 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
   citationSource,
 }: {
   planMarkdown: string;
+  /** The plan's status and run; the active plan of the latest plan-mode run can be approved. */
+  plan?: Pick<ProposedPlan, "status" | "runId"> | undefined;
   environmentId: EnvironmentId;
   threadRef?: ScopedThreadRef | undefined;
   cwd: string | undefined;
@@ -58,6 +63,11 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
   citationSource?: Omit<ComponentProps<typeof AssistantCitationSource>, "children">;
 }) {
   const gt = useGT();
+  const approval = useApproveProposedPlan({
+    threadRef,
+    planMarkdown,
+    plan,
+  });
   const messages = useMessages();
   const [expanded, setExpanded] = useState(false);
   const expandKey =
@@ -191,27 +201,34 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
             {title}
           </h3>
         </div>
-        <Menu>
-          <MenuTrigger
-            render={<Button aria-label={gt`Plan actions`} size="icon-xs" variant="outline" />}
-          >
-            <EllipsisIcon aria-hidden="true" className="size-4" />
-          </MenuTrigger>
-          <MenuPopup align="end">
-            <MenuItem onClick={handleCopyPlan}>
-              {isCopied ? gt`Copied!` : gt`Copy to clipboard`}
-            </MenuItem>
-            <MenuItem onClick={handleDownload}>
-              <T>Download as markdown</T>
-            </MenuItem>
-            <MenuItem
-              onClick={openSaveDialog}
-              disabled={!canWriteFiles || !workspaceRoot || isSavingToWorkspace}
+        <div className="flex items-center gap-2">
+          {approval ? (
+            <Button size="compact" disabled={approval.approving} onClick={approval.approve}>
+              <T>Approve plan</T>
+            </Button>
+          ) : null}
+          <Menu>
+            <MenuTrigger
+              render={<Button aria-label={gt`Plan actions`} size="icon-xs" variant="outline" />}
             >
-              <T>Save to workspace</T>
-            </MenuItem>
-          </MenuPopup>
-        </Menu>
+              <EllipsisIcon aria-hidden="true" className="size-4" />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              <MenuItem onClick={handleCopyPlan}>
+                {isCopied ? gt`Copied!` : gt`Copy to clipboard`}
+              </MenuItem>
+              <MenuItem onClick={handleDownload}>
+                <T>Download as markdown</T>
+              </MenuItem>
+              <MenuItem
+                onClick={openSaveDialog}
+                disabled={!canWriteFiles || !workspaceRoot || isSavingToWorkspace}
+              >
+                <T>Save to workspace</T>
+              </MenuItem>
+            </MenuPopup>
+          </Menu>
+        </div>
       </div>
       <div className="mt-4">
         <div

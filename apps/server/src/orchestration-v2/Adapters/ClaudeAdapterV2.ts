@@ -2699,6 +2699,25 @@ const subagentInstructions =
       },
     });
 
+/**
+ * The mode Claude starts in. A plan-mode turn starts in plan, as the Claude Code CLI allows with
+ * --dangerously-skip-permissions; otherwise a launch-argument mode beats the thread's.
+ */
+function claudeLaunchPermissionMode(input: {
+  readonly requested: PermissionMode | undefined;
+  readonly launchArgPermissionMode: PermissionMode | null | undefined;
+  readonly launchArgSkipPermissions: string | null | undefined;
+}): PermissionMode {
+  if (input.requested === "plan") return "plan";
+  if (input.launchArgPermissionMode !== null && input.launchArgPermissionMode !== undefined) {
+    return input.launchArgPermissionMode;
+  }
+  if (input.launchArgSkipPermissions === null || input.launchArgSkipPermissions === "true") {
+    return "bypassPermissions";
+  }
+  return input.requested ?? "default";
+}
+
 export function makeClaudeQueryOptions(input: {
   readonly modelSelection: ModelSelection;
   readonly modelCatalog?: ClaudeModelCatalog;
@@ -2831,11 +2850,11 @@ export function makeClaudeQueryOptions(input: {
     // T3 names threads; a supplied title skips Claude's redundant naming request.
     ...(input.title === undefined ? {} : { title: input.title }),
     tools: claudeAgentSdkQueryToolsForSdk(selectedTools),
-    permissionMode:
-      (launchArgPermissionMode as PermissionMode | null | undefined) ??
-      (launchArgSkipPermissions === null || launchArgSkipPermissions === "true"
-        ? "bypassPermissions"
-        : (input.permissionMode ?? "default")),
+    permissionMode: claudeLaunchPermissionMode({
+      requested: input.permissionMode,
+      launchArgPermissionMode: launchArgPermissionMode as PermissionMode | null | undefined,
+      launchArgSkipPermissions,
+    }),
     includePartialMessages: true,
     promptSuggestions: input.promptSuggestions === true,
     ...(compiledSelection.effort === undefined

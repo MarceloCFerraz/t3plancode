@@ -322,10 +322,10 @@ import {
 import { useRestingComposerControlsLayout } from "./useRestingComposerControlsLayout";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
 import {
-  RuntimeModeLimitsTargetContext,
   runtimeModeLimitsTarget,
   useProviderRuntimeModeLimits,
 } from "../../state/runtimeModeLimits";
+import { ComposerPermissionsScope, type ComposerPlanModeControl } from "./composerPlanMode";
 import { useComposerProviderModel } from "./useComposerProviderModel";
 import { useComposerImageGroups } from "./useComposerImageGroups";
 import { type QueuedMessageStashMove, useComposerStash } from "./useComposerStash";
@@ -511,6 +511,8 @@ export interface ChatComposerProps {
   onComposerOverlayHeightChange: (height: number) => void;
   /** The new-thread strip names the permissions, so the controls row hides its chip. */
   permissionsShownInStrip: boolean;
+  /** The Plan switch, or null when the selected provider has no plan mode. */
+  planMode: ComposerPlanModeControl | null;
 
   promptRef: React.RefObject<string>;
   composerImagesRef: React.RefObject<ComposerImageAttachment[]>;
@@ -2920,7 +2922,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ? 0
       : expandedControlsIconOnlyBlockCount;
   const composerControls = (
-    <RuntimeModeLimitsTargetContext value={runtimeModeLimitsFor}>
+    <ComposerPermissionsScope limitsFor={runtimeModeLimitsFor} planMode={props.planMode}>
       <ComposerControlsBar
         environmentId={environmentId}
         workspaceCwd={gitCwd}
@@ -2969,7 +2971,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         modelPickerIconClassName={composerProviderState.modelPickerIconClassName}
         getModelDisabledReason={getModelDisabledReason}
       />
-    </RuntimeModeLimitsTargetContext>
+    </ComposerPermissionsScope>
   );
   // An open question owns the space above the composer. Only a machine problem,
   // which is why an answer could not go through, stays beside it.

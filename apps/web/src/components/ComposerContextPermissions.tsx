@@ -5,16 +5,17 @@ import { T, useGT, useMessages } from "gt-react";
 
 import { shortcutLabelForCommand } from "../keybindings";
 import { useManagedPolicy } from "../state/managedPolicy";
-import {
-  RuntimeModeLimitsTargetContext,
-  runtimeModeLimitsTarget,
-  useProviderRuntimeModeLimits,
-} from "../state/runtimeModeLimits";
+import { runtimeModeLimitsTarget, useProviderRuntimeModeLimits } from "../state/runtimeModeLimits";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { HiddenThreadContext } from "./chat/backgroundThread";
 import { ComposerControl } from "./chat/ComposerControl";
 import { ComposerPermissionsSection } from "./chat/ComposerFooterControls";
 import { useComposerMenuProps } from "./chat/composerEventScope";
+import {
+  ComposerPermissionsScope,
+  ComposerPlanModeBadge,
+  type ComposerPlanModeControl,
+} from "./chat/composerPlanMode";
 import { useComposerMenuState } from "./chat/useComposerMenuState";
 import {
   resolveCompatibleRuntimeMode,
@@ -33,6 +34,7 @@ export function ComposerContextPermissions(props: {
   instanceId: ProviderInstanceId | undefined;
   cwd: string | null;
   onRuntimeModeChange: (mode: RuntimeMode) => void;
+  planMode: ComposerPlanModeControl | null;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -79,15 +81,21 @@ export function ComposerContextPermissions(props: {
       >
         <Icon aria-hidden="true" className="size-3" />
         <ComposerContextLabel>{label}</ComposerContextLabel>
+        <ComposerPlanModeBadge
+          active={props.planMode?.enabled === true}
+          className="ms-3.5"
+          iconClassName="size-3"
+          renderLabel={(text) => <ComposerContextLabel>{text}</ComposerContextLabel>}
+        />
       </SharedTooltipTrigger>
       <MenuPopup side="top" align="end" {...composerMenuProps}>
-        <RuntimeModeLimitsTargetContext value={limitsFor}>
+        <ComposerPermissionsScope limitsFor={limitsFor} planMode={props.planMode}>
           <ComposerPermissionsSection
             runtimeMode={mode}
             runtimeModeOptions={options}
             onRuntimeModeChange={props.onRuntimeModeChange}
           />
-        </RuntimeModeLimitsTargetContext>
+        </ComposerPermissionsScope>
       </MenuPopup>
     </Menu>
   );

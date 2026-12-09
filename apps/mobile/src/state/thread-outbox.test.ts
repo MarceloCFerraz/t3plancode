@@ -210,6 +210,22 @@ describe("thread outbox", () => {
     ).toEqual(fastOn);
   });
 
+  it("keeps a plan thread in plan mode when the queued message names no mode", () => {
+    const claude = { instanceId: ProviderInstanceId.make("claude"), model: "claude-sonnet-5-5" };
+    const provider = { instanceId: claude.instanceId, showInteractionModeToggle: true, models: [] };
+    const thread = {
+      modelSelection: claude,
+      runtimeMode: "full-access",
+      interactionMode: "plan",
+    } as const;
+    const message = queuedMessage({
+      messageId: "follow-up",
+      createdAt: "2026-12-08T10:00:00.000Z",
+    });
+
+    expect(resolveQueuedThreadSettings(message, thread, [provider]).interactionMode).toBe("plan");
+  });
+
   it("keeps atom state aligned with durable writes and removals", async () => {
     const registry = AtomRegistry.make();
     const stored = new Map<MessageId, QueuedThreadMessage>();
