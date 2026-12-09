@@ -1,5 +1,7 @@
 import type { SVGProps } from "react";
 
+import { cn } from "~/lib/utils";
+
 export function T3Wordmark(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="15.5309 37 94.3941 56.96" xmlns="http://www.w3.org/2000/svg">
@@ -8,5 +10,17 @@ export function T3Wordmark(props: SVGProps<SVGSVGElement>) {
         fill="currentColor"
       />
     </svg>
+  );
+}
+
+/** "Plan" stacked over "Code", the product name beside the T3 mark. Takes the caller's font and color. */
+export function PlanCodeStack(props: { readonly className?: string }) {
+  return (
+    <span className={cn("inline-flex flex-col items-start", props.className)}>
+      {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
+      <span className="leading-none">{"Plan"}</span>
+      {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
+      <span className="leading-none">{"Code"}</span>
+    </span>
   );
 }
