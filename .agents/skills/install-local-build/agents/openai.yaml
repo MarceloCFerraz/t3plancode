@@ -1,0 +1,4 @@
+interface:
+  display_name: "Install Local Build"
+  short_description: "Build the macOS app and replace the running T3 Code"
+  default_prompt: "Use $install-local-build to build this checkout and install it over my running T3 Code."
