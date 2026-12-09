@@ -24,12 +24,13 @@ jobs:
       matrix:
         include:
           - label: macOS arm64
-            runner: macos-15
+            runner: macos-14
             platform: mac
             target: dmg
             arch: arm64
             rust_target: aarch64-apple-darwin
             artifact_glob: release/*.dmg
+            skip_compile_cache: "false"
           - label: Windows x64
             runner: windows-2025
             platform: win
@@ -37,6 +38,7 @@ jobs:
             arch: x64
             rust_target: x86_64-pc-windows-msvc
             artifact_glob: release/*.exe
+            skip_compile_cache: "true"
     steps:
       - name: Checkout
         shell: bash
@@ -72,6 +74,8 @@ jobs:
 
       - name: Build desktop installer
         shell: bash
+        env:
+          T3CODE_DESKTOP_UNTRUSTED_BUNDLE: ${{ matrix.skip_compile_cache }}
         run: |
           vp run dist:desktop:artifact \
             --platform "${{ matrix.platform }}" \
