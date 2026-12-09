@@ -31,7 +31,6 @@ import {
 } from "./ComposerModelEffort";
 import type { useComposerProviderModel } from "./useComposerProviderModel";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
-import { useComposerPlanModeActive } from "./composerPlanMode";
 
 /**
  * The composer footer controls: the model picker (which also holds effort, speed and
@@ -135,8 +134,7 @@ export function ComposerControlsBar(props: {
     modelPickerIconClassName,
     getModelDisabledReason,
   } = props;
-  const planModeActive = useComposerPlanModeActive();
-  const accessMatchesDefault = compatibleRuntimeMode === defaultRuntimeMode && !planModeActive;
+  const accessMatchesDefault = compatibleRuntimeMode === defaultRuntimeMode;
   const {
     accessDisplay,
     showModeBlock,
@@ -145,7 +143,7 @@ export function ComposerControlsBar(props: {
     overflowShowsPermissions,
     pickerOwnsModeShortcut,
   } = resolveComposerControlsOwnership({
-    matchesDefault: accessMatchesDefault || props.permissionsShownInStrip,
+    permissionsShownInStrip: props.permissionsShownInStrip,
     collapsed: composerControlsCollapsed,
     measuredHiddenBlockCount,
   });

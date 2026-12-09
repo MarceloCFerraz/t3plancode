@@ -7,7 +7,8 @@ import { render } from "../../../test/render";
 import { ComposerContextPermissions } from "../ComposerContextPermissions";
 import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
 import { focusRequestedPermission, useComposerMenuProps } from "./composerEventScope";
-import { ComposerPermissionsSection } from "./ComposerFooterControls";
+import { ComposerFooterModeControls, ComposerPermissionsSection } from "./ComposerFooterControls";
+import { ComposerPermissionsScope } from "./composerPlanMode";
 import { resolveRuntimeModeOption, runtimeModeOptions } from "./runtimeModeConfig";
 
 const options = runtimeModeOptions.map((mode) => resolveRuntimeModeOption(mode));
@@ -114,22 +115,27 @@ function PlanModePermissions(props: { readonly planModeSupported: boolean }) {
   );
 }
 
-it("switches plan mode from the permissions picker and tags the chip with it", async () => {
+it("keeps the plan switch and the Plan button in step", async () => {
   await using screen = await render(<PlanModePermissions planModeSupported />, { router: false });
-  const trigger = screen.getByRole("button", { name: "Permissions: Supervised" });
-  await expect.element(trigger).toHaveTextContent("Supervised");
-  await userEvent.click(trigger);
+  const planButton = screen.getByRole("switch", { name: "Plan mode" });
+  await expect.element(planButton).toHaveAttribute("aria-checked", "false");
+  await userEvent.click(screen.getByRole("button", { name: "Permissions: Supervised" }));
   const planSwitch = page.getByRole("menuitemcheckbox", { name: /Plan first/ });
   await expect.element(planSwitch).toHaveAttribute("aria-checked", "false");
   await userEvent.click(planSwitch);
   await expect.element(planSwitch).toHaveAttribute("aria-checked", "true");
   await userEvent.keyboard("{Escape}");
-  await expect.element(trigger).toHaveTextContent("SupervisedPlan");
-  await userEvent.click(trigger);
-  await userEvent.click(planSwitch);
+  await expect.element(planButton).toHaveAttribute("aria-checked", "true");
+});
+
+it("turns plan mode on and off from the Plan toggle's label", async () => {
+  await using screen = await render(<PlanModePermissions planModeSupported />, { router: false });
+  const planSwitch = screen.getByRole("switch", { name: "Plan mode" });
+  const planLabel = screen.getByText("Plan", { exact: true });
+  await userEvent.click(planLabel);
+  await expect.element(planSwitch).toHaveAttribute("aria-checked", "true");
+  await userEvent.click(planLabel);
   await expect.element(planSwitch).toHaveAttribute("aria-checked", "false");
-  await userEvent.keyboard("{Escape}");
-  await expect.element(trigger).toHaveTextContent("Supervised");
 });
 
 it("offers no plan switch for a provider without plan mode", async () => {
@@ -143,4 +149,32 @@ it("offers no plan switch for a provider without plan mode", async () => {
   await expect
     .element(page.getByRole("menuitemcheckbox", { name: /Plan first/ }))
     .not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByRole("switch", { name: "Plan mode" })).not.toBeInTheDocument();
+});
+
+function ModeControls(props: { readonly planMode: boolean }) {
+  return (
+    <ComposerPermissionsScope
+      limitsFor={null}
+      planMode={{ enabled: props.planMode, onChange: () => {} }}
+    >
+      <ComposerFooterModeControls
+        runtimeMode="full-access"
+        runtimeModeOptions={options}
+        accessDisplay="label"
+        onRuntimeModeChange={() => {}}
+      />
+    </ComposerPermissionsScope>
+  );
+}
+
+it("shows the permissions chip and an unpressed Plan button while plan mode is off", async () => {
+  await using screen = await render(<ModeControls planMode={false} />, { router: false });
+  await expect
+    .element(screen.getByRole("button", { name: "Permissions: Full access" }))
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("switch", { name: "Plan mode" }))
+    .toHaveAttribute("aria-checked", "false");
 });

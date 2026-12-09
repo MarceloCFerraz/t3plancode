@@ -13,7 +13,7 @@ import { ComposerPermissionsSection } from "./chat/ComposerFooterControls";
 import { useComposerMenuProps } from "./chat/composerEventScope";
 import {
   ComposerPermissionsScope,
-  ComposerPlanModeBadge,
+  ComposerPlanModeToggle,
   type ComposerPlanModeControl,
 } from "./chat/composerPlanMode";
 import { useComposerMenuState } from "./chat/useComposerMenuState";
@@ -58,45 +58,44 @@ export function ComposerContextPermissions(props: {
   const { icon: Icon } = runtimeModeConfig[mode];
   const label = messages(runtimeModeConfig[mode].label);
   return (
-    <Menu open={open} onOpenChange={setOpen}>
-      <SharedTooltipTrigger
-        render={
-          <MenuTrigger
-            render={
-              <ComposerControl
-                size="xs"
-                className="ms-auto min-w-0 shrink-0"
-                aria-label={gt`Permissions: ${{ label }}`}
-                data-composer-context-control
-              />
-            }
-          />
-        }
-        label={
-          <>
-            <T>Permissions</T>
-            {shortcutLabel ? ` · ${shortcutLabel}` : null}
-          </>
-        }
-      >
-        <Icon aria-hidden="true" className="size-3" />
-        <ComposerContextLabel>{label}</ComposerContextLabel>
-        <ComposerPlanModeBadge
-          active={props.planMode?.enabled === true}
-          className="ms-3.5"
-          iconClassName="size-3"
-          renderLabel={(text) => <ComposerContextLabel>{text}</ComposerContextLabel>}
-        />
-      </SharedTooltipTrigger>
-      <MenuPopup side="top" align="end" {...composerMenuProps}>
-        <ComposerPermissionsScope limitsFor={limitsFor} planMode={props.planMode}>
+    <ComposerPermissionsScope limitsFor={limitsFor} planMode={props.planMode}>
+      <Menu open={open} onOpenChange={setOpen}>
+        <SharedTooltipTrigger
+          render={
+            <MenuTrigger
+              render={
+                <ComposerControl
+                  size="xs"
+                  className="ms-auto min-w-0 shrink-0"
+                  aria-label={gt`Permissions: ${{ label }}`}
+                  data-composer-context-control
+                />
+              }
+            />
+          }
+          label={
+            <>
+              <T>Permissions</T>
+              {shortcutLabel ? ` · ${shortcutLabel}` : null}
+            </>
+          }
+        >
+          <Icon aria-hidden="true" className="size-3" />
+          <ComposerContextLabel>{label}</ComposerContextLabel>
+        </SharedTooltipTrigger>
+        <MenuPopup side="top" align="end" {...composerMenuProps}>
           <ComposerPermissionsSection
             runtimeMode={mode}
             runtimeModeOptions={options}
             onRuntimeModeChange={props.onRuntimeModeChange}
           />
-        </ComposerPermissionsScope>
-      </MenuPopup>
-    </Menu>
+        </MenuPopup>
+      </Menu>
+      <ComposerPlanModeToggle
+        size="xs"
+        className="min-w-0 shrink-0"
+        renderLabel={(text) => <ComposerContextLabel>{text}</ComposerContextLabel>}
+      />
+    </ComposerPermissionsScope>
   );
 }

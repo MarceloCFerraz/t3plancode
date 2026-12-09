@@ -4,16 +4,11 @@ import { T, useGT, useMessages } from "gt-react";
 import { type ComponentProps, memo, use, useId, useRef, useState } from "react";
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import { cn } from "~/lib/utils";
 import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ComposerControl, ComposerControlIcon } from "./ComposerControl";
 import { focusRequestedPermission, useComposerMenuProps } from "./composerEventScope";
-import {
-  ComposerPlanModeBadge,
-  ComposerPlanModeSwitch,
-  useComposerPlanModeActive,
-} from "./composerPlanMode";
+import { ComposerPlanModeToggle, ComposerPlanModeSwitch } from "./composerPlanMode";
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { resolveModelPickerSelectedModel } from "./ModelPickerContent";
 import { ProviderModelPicker } from "./ProviderModelPicker";
@@ -30,7 +25,7 @@ export const ComposerFooterModeControls = memo(function ComposerFooterModeContro
   runtimeModeOptions: ReadonlyArray<RuntimeModeOption>;
   size?: "sm" | "xs";
   hidden?: boolean;
-  /** How the permissions chip shows: hidden while the thread matches the user's default. */
+  /** How the permissions chip shows: hidden while the new-thread strip already names it. */
   accessDisplay?: "label" | "icon" | "hidden";
   /** Draw the icon in the label color, not muted (the mode differs from the user's default). */
   emphasized?: boolean;
@@ -47,7 +42,6 @@ export const ComposerFooterModeControls = memo(function ComposerFooterModeContro
     props.runtimeModeOptions.find((option) => option.mode === props.runtimeMode) ??
     resolveRuntimeModeOption("approval-required", messages);
   const RuntimeModeIcon = runtimeModeOption.icon;
-  const planModeActive = useComposerPlanModeActive();
   // The chip opens the same Permissions toggle used in the model picker and the overflow menu.
   const permissionsTooltip = gt`Permissions: ${{ mode: runtimeModeOption.label }}. ${{ description: runtimeModeOption.description }}`;
   const permissionsChip = (
@@ -87,22 +81,6 @@ export const ComposerFooterModeControls = memo(function ComposerFooterModeContro
           >
             {runtimeModeOption.label}
           </span>
-          <ComposerPlanModeBadge
-            active={planModeActive}
-            className="ms-3"
-            iconClassName={cn(
-              size === "xs" ? "size-3" : "size-4",
-              props.emphasized && "text-current",
-            )}
-            renderLabel={(text) => (
-              <span
-                data-composer-control-label
-                className={accessDisplay === "icon" ? "sr-only" : undefined}
-              >
-                {text}
-              </span>
-            )}
-          />
         </TooltipTrigger>
         <TooltipPopup side="top">{permissionsTooltip}</TooltipPopup>
       </Tooltip>
@@ -116,7 +94,23 @@ export const ComposerFooterModeControls = memo(function ComposerFooterModeContro
     </Menu>
   );
 
-  return accessDisplay === "hidden" ? null : permissionsChip;
+  if (accessDisplay === "hidden") return null;
+  return (
+    <>
+      {permissionsChip}
+      <ComposerPlanModeToggle
+        size={size}
+        renderLabel={(text) => (
+          <span
+            data-composer-control-label
+            className={accessDisplay === "icon" ? "sr-only" : undefined}
+          >
+            {text}
+          </span>
+        )}
+      />
+    </>
+  );
 });
 
 /**

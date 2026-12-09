@@ -1,16 +1,16 @@
 /**
  * Where the permissions chip shows, whether the mode block overflows, and which control answers
- * the composer.mode shortcut. The model picker's footer always holds Permissions, so the chip
- * only shows while the mode differs from the default. The rule: composer.mode has one target.
+ * the composer.mode shortcut. The chip always names the active mode, except on a new thread whose
+ * strip already names it. The rule: composer.mode has one target.
  */
 export function resolveComposerControlsOwnership(input: {
-  /** Permissions hide while the mode is the default, or while the new-thread strip names it. */
-  readonly matchesDefault: boolean;
+  /** The new-thread strip under the composer already shows the permissions. */
+  readonly permissionsShownInStrip: boolean;
   readonly collapsed: boolean;
   /** How many trailing blocks the width measurement moved into the overflow menu. */
   readonly measuredHiddenBlockCount: number;
 }) {
-  const accessDisplay = input.matchesDefault
+  const accessDisplay = input.permissionsShownInStrip
     ? ("hidden" as const)
     : input.collapsed
       ? ("icon" as const)

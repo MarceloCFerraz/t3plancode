@@ -1,6 +1,5 @@
 import type { ProviderInteractionMode, ServerProvider } from "@t3tools/contracts";
-import { T } from "gt-react";
-import { ListChecksIcon } from "lucide-react";
+import { T, useGT } from "gt-react";
 import { createContext, type ReactNode, use } from "react";
 
 import { type ComposerThreadTarget, useComposerDraftStore } from "../../composerDraftStore";
@@ -11,6 +10,9 @@ import {
 } from "../../state/runtimeModeLimits";
 import { DEFAULT_INTERACTION_MODE } from "../../types";
 import { MenuCheckboxItem } from "../ui/menu";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { Switch } from "../ui/switch";
+import { ComposerControl, type ComposerControlSize } from "./ComposerControl";
 
 /** The composer's Plan switch: on, the next turn runs in the provider's native plan mode. */
 export interface ComposerPlanModeControl {
@@ -20,11 +22,6 @@ export interface ComposerPlanModeControl {
 
 /** The Plan switch for the composer on screen, or null when its provider has no plan mode. */
 const ComposerPlanModeContext = createContext<ComposerPlanModeControl | null>(null);
-
-/** True while the composer's next turn is set to run in plan mode. */
-export function useComposerPlanModeActive(): boolean {
-  return use(ComposerPlanModeContext)?.enabled === true;
-}
 
 /**
  * Everything a permissions picker reads from its composer: the folder whose runtime-mode limits
@@ -118,29 +115,45 @@ export function ComposerPlanModeSwitch() {
 }
 
 /**
- * A "Plan" tag beside a permissions chip while the next turn runs in plan mode. It takes the
- * chip's color, and `renderLabel` wraps its text in the chip's own label element so it sizes,
- * trims and hides exactly like the permission label beside it. `className` sets the leading space
- * so the tag sits as far from the permission label as neighbouring controls sit from each other.
+ * The Plan toggle beside a permissions chip: "Plan" and a switch that turns plan mode on or off
+ * for the next turn. `renderLabel` wraps "Plan" in the neighbouring chip's own label element so it
+ * sizes, trims and hides like the permission label. Renders nothing for a provider without plan
+ * mode.
  */
-export function ComposerPlanModeBadge(props: {
-  readonly active: boolean;
-  readonly className: string;
-  readonly iconClassName: string;
+export function ComposerPlanModeToggle(props: {
+  readonly size: ComposerControlSize;
+  readonly className?: string;
   readonly renderLabel: (text: ReactNode) => ReactNode;
 }) {
-  if (!props.active) return null;
+  const gt = useGT();
+  const control = use(ComposerPlanModeContext);
+  if (!control) return null;
+  const tooltip = control.enabled
+    ? gt`Plan mode is on: the agent proposes a plan and waits for approval before editing.`
+    : gt`Plan mode is off. Turn it on to have the agent plan first.`;
   return (
-    <span
-      data-composer-plan-mode
-      className={cn("inline-flex min-w-0 shrink-0 items-center gap-1.5", props.className)}
-    >
-      <ListChecksIcon
-        aria-hidden="true"
-        data-composer-control-icon
-        className={cn("shrink-0", props.iconClassName)}
-      />
-      {props.renderLabel(<T>Plan</T>)}
-    </span>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <ComposerControl
+            render={<label />}
+            size={props.size}
+            data-composer-plan-mode
+            className={props.className}
+          />
+        }
+      >
+        <span className={cn(!control.enabled && "opacity-60")}>
+          {props.renderLabel(<T>Plan</T>)}
+        </span>
+        <Switch
+          size="sm"
+          checked={control.enabled}
+          onCheckedChange={control.onChange}
+          aria-label={gt`Plan mode`}
+        />
+      </TooltipTrigger>
+      <TooltipPopup side="top">{tooltip}</TooltipPopup>
+    </Tooltip>
   );
 }
