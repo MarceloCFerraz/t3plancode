@@ -18,7 +18,7 @@ From the checkout you want to ship (usually your feature worktree, with `vp i` a
 vp run dist:desktop:dmg:arm64
 ```
 
-The DMG lands in `release/T3-Code-<version>-arm64.dmg`. It takes about two minutes and is unsigned.
+The DMG lands in `release/T3PlanCode-<version>-arm64.dmg`. It takes about two minutes and is unsigned.
 
 `build-env.sh` fixes the traps that break this build on a machine with version-manager shims. Each one was hit for real:
 
@@ -35,14 +35,14 @@ The DMG lands in `release/T3-Code-<version>-arm64.dmg`. It takes about two minut
 ## 3. Install, with the developer's go-ahead
 
 ```sh
-.agents/skills/install-local-build/scripts/install-local-build.sh release/T3-Code-<version>-arm64.dmg
+.agents/skills/install-local-build/scripts/install-local-build.sh release/T3PlanCode-<version>-arm64.dmg
 ```
 
 The script:
 
 1. Takes a read-only, integrity-checked backup of `~/.t3/userdata/statev2.sqlite` into `~/t3-backups/`. Projects and threads live there, not in the app, so the swap does not touch them. The backup is insurance.
 2. Copies the app out of the DMG into `~/t3-backups/staged-<stamp>/`.
-3. Starts a detached swap, because the agent's own process dies with the app. The swap quits the app by bundle id and waits for it to exit, without force-killing it. It then moves the old app to `~/t3-backups/<App> before-<stamp>.app`, installs the new one and relaunches it.
+3. Starts a detached swap, because the agent's own process dies with the app. The swap quits the app by bundle id and waits for it to exit, without force-killing it. It then moves every installed app with that bundle id to `~/t3-backups/<App> before-<stamp>.app`, so a renamed build never sits beside the old one, then installs the new app and relaunches it.
 
 Tell the developer before running it that the app will restart, and give them the rollback line the script prints. The next session can confirm the result from `~/t3-backups/install-<stamp>.log`.
 

@@ -35,40 +35,63 @@ rmdir "$mount_point"
 bundle_id="$(defaults read "$staged_dir/$app_name/Contents/Info.plist" CFBundleIdentifier)"
 version="$(defaults read "$staged_dir/$app_name/Contents/Info.plist" CFBundleShortVersionString)"
 installed="/Applications/$app_name"
-previous="$backup_dir/${app_name%.app} before-$stamp.app"
 log="$backup_dir/install-$stamp.log"
 
+existing_apps=()
+for candidate in /Applications/*.app; do
+  candidate_id="$(defaults read "$candidate/Contents/Info.plist" CFBundleIdentifier 2>/dev/null || true)"
+  if [ "$candidate_id" = "$bundle_id" ]; then existing_apps+=("$candidate"); fi
+done
+
 swap_script="$backup_dir/swap-$stamp.sh"
-cat >"$swap_script" <<EOF
-#!/bin/bash
-exec >>"$log" 2>&1
-echo "\$(date) quitting $bundle_id"
+{
+  echo '#!/bin/bash'
+  echo "exec >>\"$log\" 2>&1"
+  printf 'existing_apps=('; printf '%q ' ${existing_apps[@]+"${existing_apps[@]}"}; echo ')'
+  printf 'installed=%q\nstaged=%q\nbackup_dir=%q\nstamp=%q\nbundle_id=%q\nversion=%q\nstaged_dir=%q\n' \
+    "$installed" "$staged_dir/$app_name" "$backup_dir" "$stamp" "$bundle_id" "$version" "$staged_dir"
+  cat <<'EOF_SWAP'
+running() {
+  local app
+  for app in "${existing_apps[@]}"; do
+    ps -axo comm | grep -qF "$app/Contents/MacOS/" && return 0
+  done
+  return 1
+}
+echo "$(date) quitting $bundle_id"
 sleep 3
-osascript -e 'tell application id "$bundle_id" to quit' || true
-for _ in \$(seq 1 90); do
-  ps -axo comm | grep -qF "$installed/Contents/MacOS/" || break
+osascript -e "tell application id \"$bundle_id\" to quit" || true
+for _ in $(seq 1 90); do
+  running || break
   sleep 1
 done
-if ps -axo comm | grep -qF "$installed/Contents/MacOS/"; then
-  echo "\$(date) app still running after 90s; nothing changed"
+if running; then
+  echo "$(date) app still running after 90s; nothing changed"
   exit 1
 fi
-if [ -d "$installed" ]; then mv "$installed" "$previous"; fi
-if ! mv "$staged_dir/$app_name" "$installed"; then
-  echo "\$(date) install failed; restoring the previous app"
-  mv "$previous" "$installed"
-  open "$installed"
+moved=()
+for app in "${existing_apps[@]}"; do
+  name="$(basename "$app" .app)"
+  mv "$app" "$backup_dir/$name before-$stamp.app" && moved+=("$app")
+done
+if ! mv "$staged" "$installed"; then
+  echo "$(date) install failed; restoring the previous app"
+  for app in "${moved[@]}"; do mv "$backup_dir/$(basename "$app" .app) before-$stamp.app" "$app"; done
+  [ ${#moved[@]} -gt 0 ] && open "${moved[0]}"
   exit 1
 fi
 xattr -dr com.apple.quarantine "$installed" 2>/dev/null || true
 rmdir "$staged_dir" 2>/dev/null || true
-echo "\$(date) installed $version; previous app kept at $previous"
+echo "$(date) installed $version at $installed; previous apps kept in $backup_dir"
 open "$installed"
-EOF
+EOF_SWAP
+} >"$swap_script"
 chmod +x "$swap_script"
 
 echo "installing $app_name $version; the app quits and reopens in a few seconds"
 echo "log: $log"
-echo "rollback: quit the app, then mv \"$previous\" \"$installed\""
+for app in ${existing_apps[@]+"${existing_apps[@]}"}; do
+  echo "rollback: quit the app, delete \"$installed\", then mv \"$backup_dir/$(basename "$app" .app) before-$stamp.app\" \"$app\""
+done
 nohup /bin/bash "$swap_script" </dev/null >/dev/null 2>&1 &
 disown
