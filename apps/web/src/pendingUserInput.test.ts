@@ -200,9 +200,29 @@ describe("nextUnansweredQuestionIndex", () => {
     ).toBeNull();
   });
 
-  it("treats an optional question as answered", () => {
+  // regression: an untouched multi-select or optional question resolves to "nothing", which sent the card before the user saw it
+  it("stops at an untouched optional or multi-select question until the user answers it", () => {
     const withOptional = [questions[0]!, { ...optionQuestion("b"), required: false }];
-    expect(nextUnansweredQuestionIndex(withOptional, { a: answered }, 0)).toBeNull();
+    expect(nextUnansweredQuestionIndex(withOptional, { a: answered }, 0)).toBe(1);
+    const withMultiSelect = [questions[0]!, { ...optionQuestion("b"), multiSelect: true }];
+    expect(nextUnansweredQuestionIndex(withMultiSelect, { a: answered }, 0)).toBe(1);
+    expect(derivePendingUserInputProgress(withMultiSelect, { a: answered }, 0)).toMatchObject({
+      isComplete: true,
+      completesOnAnswer: false,
+    });
+    expect(
+      nextUnansweredQuestionIndex(withMultiSelect, { a: answered, b: answered }, 0),
+    ).toBeNull();
+  });
+
+  it("does not count a pre-filled default the user has not changed", () => {
+    const prefilled = [questions[0]!, { ...optionQuestion("b"), initialAnswer: "main" }];
+    expect(
+      nextUnansweredQuestionIndex(prefilled, { a: answered, b: { customAnswer: "main" } }, 0),
+    ).toBe(1);
+    expect(
+      nextUnansweredQuestionIndex(prefilled, { a: answered, b: { customAnswer: "dev" } }, 0),
+    ).toBeNull();
   });
 });
 

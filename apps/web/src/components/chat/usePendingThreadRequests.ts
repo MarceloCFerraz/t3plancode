@@ -691,7 +691,7 @@ export function usePendingThreadRequests(input: {
     const { activePendingProgress, activePendingResolvedAnswers, activePendingDraftAnswers } =
       readPendingUserInputDraft(draftScope);
     if (!activePendingProgress) return;
-    if (activePendingResolvedAnswers) {
+    if (activePendingProgress.completesOnAnswer && activePendingResolvedAnswers) {
       void onRespondToUserInput(activePendingUserInput.requestId, activePendingResolvedAnswers);
       return;
     }

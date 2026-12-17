@@ -83,7 +83,7 @@ export interface PendingUserInputProgress<Q extends UserInputQuestion = UserInpu
   resolvedAnswer: PendingUserInputAnswer | null;
   usingCustomAnswer: boolean;
   answeredQuestionCount: number;
-  /** Every question other than the active one is answered, so answering it sends the response. */
+  /** The user answered every question other than the active one, so answering it sends the response. */
   completesOnAnswer: boolean;
   isComplete: boolean;
   canAdvance: boolean;
@@ -135,8 +135,27 @@ function isQuestionAnswered(
 }
 
 /**
- * The first question after `fromIndex`, wrapping to the start, that still needs an answer.
- * Optional questions count as answered. Null when every question is answered.
+ * True when the user gave the question an answer: a pick, an attachment, or text other than the
+ * provider's pre-filled default. An untouched optional question or an empty multi-select still
+ * resolves, but only to "nothing", so it does not count until the user has been shown it.
+ */
+function hasGivenAnswer(
+  question: UserInputQuestion,
+  draftAnswers: Record<string, PendingUserInputDraftAnswer>,
+): boolean {
+  const draft = draftAnswers[question.id];
+  if (!draft || !isQuestionAnswered(question, draftAnswers)) return false;
+  const customAnswer = draft.customAnswer ?? "";
+  return (
+    (draft.selectedOptionValues?.length ?? 0) > 0 ||
+    (draft.attachmentCount ?? 0) > 0 ||
+    (customAnswer.trim().length > 0 && customAnswer !== question.initialAnswer)
+  );
+}
+
+/**
+ * The first question after `fromIndex`, wrapping to the start, that the user has not answered.
+ * Null when every question has an answer the user gave.
  */
 export function nextUnansweredQuestionIndex(
   questions: ReadonlyArray<UserInputQuestion>,
@@ -146,7 +165,7 @@ export function nextUnansweredQuestionIndex(
   for (let step = 1; step <= questions.length; step += 1) {
     const index = (fromIndex + step) % questions.length;
     const question = questions[index];
-    if (question && !isQuestionAnswered(question, draftAnswers)) return index;
+    if (question && !hasGivenAnswer(question, draftAnswers)) return index;
   }
   return null;
 }
@@ -179,7 +198,7 @@ export function derivePendingUserInputProgress<Q extends UserInputQuestion>(
   const answeredQuestionCount = countAnsweredPendingUserInputQuestions(questions, draftAnswers);
   const completesOnAnswer = questions.every(
     (question, index) =>
-      index === normalizedQuestionIndex || isQuestionAnswered(question, draftAnswers),
+      index === normalizedQuestionIndex || hasGivenAnswer(question, draftAnswers),
   );
 
   return {

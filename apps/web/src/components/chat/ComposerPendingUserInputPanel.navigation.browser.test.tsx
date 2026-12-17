@@ -54,7 +54,11 @@ const prompt = {
   })),
 };
 
-function questionProjection(threadId: ThreadId, requestIds = ["first", "second"]) {
+function questionProjection(
+  threadId: ThreadId,
+  requestIds = ["first", "second"],
+  questions: ReadonlyArray<(typeof prompt.questions)[number]> = prompt.questions,
+) {
   const projection = makeThreadProjectionFixture();
   return {
     ...projection,
@@ -87,7 +91,7 @@ function questionProjection(threadId: ThreadId, requestIds = ["first", "second"]
       updatedAt: projection.updatedAt,
       type: "user_input_request" as const,
       requestId: RuntimeRequestId.make(id),
-      questions: prompt.questions,
+      questions,
     })),
   } satisfies OrchestrationV2ThreadProjection;
 }
@@ -369,6 +373,9 @@ it("gives the image back to a custom answer restored with undo, which keeps its 
 
 function QuestionCardProbe(props: ProbeProps) {
   const state = useProbeRequests(props);
+  useLayoutEffect(() => {
+    requests = state;
+  });
   return (
     <ComposerPendingUserInputPanel
       pendingUserInputs={state.pendingUserInputs}
@@ -431,5 +438,31 @@ it("moves freely between questions and sends only once every question has an ans
         "question-2": "Incremental",
       },
     },
+  });
+});
+
+// regression: an untouched multi-select resolves to "none", which sent the card from question 1
+it("shows a later multi-select question instead of sending when the first question is answered", async () => {
+  respondToUserInput.mockClear();
+  const [first, second] = prompt.questions;
+  await using screen = await render(
+    <QuestionCardProbe
+      environmentId={EnvironmentId.make("multi-select-environment")}
+      projection={questionProjection(
+        threadRef.threadId,
+        ["mixed"],
+        [first!, { ...second!, multiSelect: true }],
+      )}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: /Incremental/ }));
+  await expect.element(screen.getByText("2/2")).toBeVisible();
+  await expect.element(screen.getByText("Choose for question 2")).toBeVisible();
+  expect(respondToUserInput).not.toHaveBeenCalled();
+
+  await act(() => requests.onAdvanceActivePendingUserInput());
+  await expect.poll(() => respondToUserInput.mock.calls.length).toBe(1);
+  expect(respondToUserInput.mock.calls[0]?.[0]).toMatchObject({
+    input: { answers: { "question-0": "Incremental", "question-1": [] } },
   });
 });
