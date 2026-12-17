@@ -1,6 +1,7 @@
 import { type RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useGT } from "gt-react";
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import {
   memo,
   use,
@@ -9,6 +10,8 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
+  type SyntheticEvent,
 } from "react";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -17,6 +20,7 @@ import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
 import { CheckboxMark } from "../ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { isEditableFocused } from "~/lib/editableFocus";
@@ -35,6 +39,8 @@ interface PendingUserInputPanelProps {
   /** False when the option could not be taken; the panel then neither selects nor advances. */
   onToggleOption: (questionId: string, optionValue: string) => boolean;
   onAdvance: () => void;
+  onPrevious: () => void;
+  onNext: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
 }
 
@@ -48,6 +54,8 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   questionIndex,
   onToggleOption,
   onAdvance,
+  onPrevious,
+  onNext,
   onDismiss,
 }: PendingUserInputPanelProps) {
   if (pendingUserInputs.length === 0) return null;
@@ -66,6 +74,8 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
       questionIndex={questionIndex}
       onToggleOption={onToggleOption}
       onAdvance={onAdvance}
+      onPrevious={onPrevious}
+      onNext={onNext}
       onDismiss={onDismiss}
     />
   );
@@ -81,6 +91,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   questionIndex,
   onToggleOption,
   onAdvance,
+  onPrevious,
+  onNext,
   onDismiss,
 }: {
   prompt: PendingUserInput;
@@ -92,6 +104,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   questionIndex: number;
   onToggleOption: (questionId: string, optionValue: string) => boolean;
   onAdvance: () => void;
+  onPrevious: () => void;
+  onNext: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
 }) {
   const gt = useGT();
@@ -265,9 +279,25 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         </ComposerBanner.Content>
         <ComposerBanner.Actions className="gap-0">
           {prompt.questions.length > 1 ? (
-            <ComposerBanner.Count>
-              {questionIndex + 1}/{prompt.questions.length}
-            </ComposerBanner.Count>
+            <>
+              <QuestionStepButton
+                label={gt`Previous question`}
+                disabled={isResponding || progress.questionIndex === 0}
+                onStep={onPrevious}
+              >
+                <ChevronLeftIcon className="size-3.5 rtl:rotate-180" />
+              </QuestionStepButton>
+              <ComposerBanner.Count>
+                {progress.questionIndex + 1}/{prompt.questions.length}
+              </ComposerBanner.Count>
+              <QuestionStepButton
+                label={gt`Next question`}
+                disabled={isResponding || progress.questionIndex === prompt.questions.length - 1}
+                onStep={onNext}
+              >
+                <ChevronRightIcon className="size-3.5 rtl:rotate-180" />
+              </QuestionStepButton>
+            </>
           ) : null}
           <ComposerBanner.ToggleIcon expanded={!isCollapsed} />
           {prompt.dismissible ? (
@@ -381,6 +411,41 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     </Collapsible>
   );
 });
+
+/** A step arrow inside the header row; a span, since that row is the collapse toggle's button. */
+function QuestionStepButton({
+  label,
+  disabled,
+  onStep,
+  children,
+}: {
+  label: string;
+  disabled: boolean;
+  onStep: () => void;
+  children: ReactNode;
+}) {
+  const step = (event: SyntheticEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!disabled) onStep();
+  };
+  return (
+    <Button
+      size="icon-xs"
+      variant="ghost"
+      render={<span role="button" tabIndex={disabled ? -1 : 0} />}
+      aria-label={label}
+      title={label}
+      aria-disabled={disabled}
+      onClick={step}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") step(event);
+      }}
+    >
+      {children}
+    </Button>
+  );
+}
 
 // Drawn with ui/radio-group's look instead of using its Radio: Radio only checks inside a
 // RadioGroup, whose arrow keys select options and would trip the single-select auto-advance.

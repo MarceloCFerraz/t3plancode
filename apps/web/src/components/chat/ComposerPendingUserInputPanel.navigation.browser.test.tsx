@@ -17,6 +17,17 @@ vi.mock(import("../ChatMarkdown"), async (importOriginal) => ({
   default: (({ text }: { text: string }) => <p>{text}</p>) as never,
 }));
 
+const respondToUserInput = vi.hoisted(() =>
+  vi.fn(async (_value: unknown) => ({ _tag: "Success" as const, value: undefined })),
+);
+vi.mock(import("../../state/use-orchestration-command"), () => ({
+  useOrchestrationCommand: (() => respondToUserInput) as never,
+}));
+vi.mock(import("../../state/session"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  readEnvironmentScope: () => true,
+}));
+
 import { act, fakeTimers, render } from "../../../test/render";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
@@ -24,6 +35,7 @@ import { threadContextReference } from "../../lib/composerContextRecords";
 import { formatInlineContextReference } from "../../lib/composerContextReferences";
 import { questionAttachmentDraftId } from "../../questionAttachments";
 import { makeThreadProjectionFixture } from "../../test-fixtures";
+import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { usePendingThreadRequests, usePendingUserInputDraft } from "./usePendingThreadRequests";
 
 const threadRef = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("thread") };
@@ -352,5 +364,72 @@ it("gives the image back to a custom answer restored with undo, which keeps its 
   expect(store.getComposerDraft(questionDraft)).toMatchObject({
     images: [expect.objectContaining({ id: "shade", previewUrl: "blob:shade" })],
     threadContexts: [reference],
+  });
+});
+
+function QuestionCardProbe(props: ProbeProps) {
+  const state = useProbeRequests(props);
+  return (
+    <ComposerPendingUserInputPanel
+      pendingUserInputs={state.pendingUserInputs}
+      cwd={undefined}
+      threadRef={{ environmentId: props.environmentId, threadId: props.projection.thread.id }}
+      respondingRequestIds={state.respondingRequestIds}
+      answers={state.activePendingDraftAnswers}
+      questionIndex={state.activePendingQuestionIndex}
+      onToggleOption={state.onSelectActivePendingUserInputOption}
+      onAdvance={state.onAdvanceActivePendingUserInput}
+      onPrevious={state.onPreviousActivePendingUserInputQuestion}
+      onNext={state.onNextActivePendingUserInputQuestion}
+      onDismiss={state.onDismissUserInput}
+    />
+  );
+}
+
+it("moves freely between questions and sends only once every question has an answer", async () => {
+  respondToUserInput.mockClear();
+  await using screen = await render(
+    <QuestionCardProbe
+      environmentId={EnvironmentId.make("step-environment")}
+      projection={questionProjection(threadRef.threadId, ["stepping"])}
+    />,
+  );
+  const previous = screen.getByRole("button", { name: "Previous question" });
+  const next = screen.getByRole("button", { name: "Next question" });
+  const option = screen.getByRole("button", { name: /Incremental/ });
+  const showsQuestion = async (number: number) => {
+    await expect.element(screen.getByText(`${number}/3`)).toBeVisible();
+    await expect.element(screen.getByText(`Choose for question ${number}`)).toBeVisible();
+    await expect.element(option).toBeVisible();
+  };
+
+  await showsQuestion(1);
+  await expect.element(previous).toHaveAttribute("aria-disabled", "true");
+  await userEvent.click(next);
+  await userEvent.click(next);
+  await showsQuestion(3);
+  await expect.element(next).toHaveAttribute("aria-disabled", "true");
+
+  await userEvent.click(option);
+  await showsQuestion(1);
+  await userEvent.click(option);
+  await showsQuestion(2);
+  await userEvent.click(previous);
+  await showsQuestion(1);
+  await expect.element(option).toHaveAttribute("aria-pressed", "true");
+  expect(respondToUserInput).not.toHaveBeenCalled();
+
+  await userEvent.click(next);
+  await userEvent.click(option);
+  await expect.poll(() => respondToUserInput.mock.calls.length).toBe(1);
+  expect(respondToUserInput.mock.calls[0]?.[0]).toMatchObject({
+    input: {
+      requestId: "stepping",
+      answers: {
+        "question-0": "Incremental",
+        "question-1": "Incremental",
+        "question-2": "Incremental",
+      },
+    },
   });
 });

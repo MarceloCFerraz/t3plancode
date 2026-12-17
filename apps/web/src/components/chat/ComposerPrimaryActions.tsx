@@ -7,14 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { msg, useGT, useMessages } from "gt-react";
-import {
-  CheckIcon,
-  ChevronLeftIcon,
-  Minimize2Icon,
-  PlayIcon,
-  CornerUpRightIcon,
-  ListPlusIcon,
-} from "lucide-react";
+import { CheckIcon, Minimize2Icon, PlayIcon, CornerUpRightIcon, ListPlusIcon } from "lucide-react";
 import { useEnvironmentIdentificationMode } from "~/hooks/useSettings";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import type { MessageResolver } from "~/i18n/messages";
@@ -22,7 +15,6 @@ import { formatContextWindowTokens } from "~/lib/contextWindow";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { useShortcutModifierState } from "../../shortcutModifierState";
 import { StageBackdropButtonArt, useSidebarStageBackdropVariant } from "../SidebarStageBackdrop";
-import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -32,8 +24,8 @@ import {
 } from "@t3tools/client-runtime/state/composer-dispatch";
 
 interface PendingActionState {
-  questionIndex: number;
-  isLastQuestion: boolean;
+  questionCount: number;
+  completesOnAnswer: boolean;
   canAdvance: boolean;
   isResponding: boolean;
   isComplete: boolean;
@@ -65,7 +57,6 @@ interface ComposerPrimaryActionsProps {
   isEditingQueuedMessage?: boolean;
   onSubmitMessage?: MouseEventHandler<HTMLButtonElement>;
   onResume?: () => void;
-  onPreviousPendingQuestion: () => void;
   onInterrupt: () => void;
   compactBeforeSendTokens?: number | null;
   hideCompactToggle?: boolean;
@@ -76,9 +67,9 @@ interface ComposerPrimaryActionsProps {
 const formatPendingPrimaryActionLabel = (
   input: {
     compact: boolean;
-    isLastQuestion: boolean;
+    completesOnAnswer: boolean;
     isResponding: boolean;
-    questionIndex: number;
+    questionCount: number;
   },
   resolve: MessageResolver,
 ) => {
@@ -86,14 +77,14 @@ const formatPendingPrimaryActionLabel = (
     return resolve(msg("Submitting..."));
   }
   if (input.compact) {
-    return input.isLastQuestion
+    return input.completesOnAnswer
       ? resolve(msg({ context: "verb, submits answers" })`Submit`)
       : resolve(msg({ context: "button that goes to the next question" })`Next`);
   }
-  if (!input.isLastQuestion) {
+  if (!input.completesOnAnswer) {
     return resolve(msg("Next question"));
   }
-  return input.questionIndex > 0 ? resolve(msg("Submit answers")) : resolve(msg("Submit answer"));
+  return input.questionCount > 1 ? resolve(msg("Submit answers")) : resolve(msg("Submit answer"));
 };
 
 const STOP_PENDING_MAX_MS = 10_000;
@@ -256,7 +247,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   isEditingQueuedMessage = false,
   onSubmitMessage,
   onResume,
-  onPreviousPendingQuestion,
   onInterrupt,
   compactBeforeSendTokens = null,
   hideCompactToggle = false,
@@ -311,30 +301,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   if (pendingAction) {
     return (
       <div className={cn("flex items-center justify-end", compact ? "gap-1.5" : "gap-2")}>
-        {pendingAction.questionIndex > 0 ? (
-          compact ? (
-            <Button
-              size="icon-sm"
-              variant="outline"
-              {...pointerFocusProps}
-              onClick={onPreviousPendingQuestion}
-              disabled={pendingAction.isResponding}
-              aria-label={gt`Previous question`}
-            >
-              <ChevronLeftIcon className="size-3.5" />
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              variant="outline"
-              {...pointerFocusProps}
-              onClick={onPreviousPendingQuestion}
-              disabled={pendingAction.isResponding}
-            >
-              {gt({ context: "button that goes to the previous question" })`Previous`}
-            </Button>
-          )
-        ) : null}
         {children}
         <button
           type="submit"
@@ -349,7 +315,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
             isSendDisabled ||
             pendingAction.isResponding ||
             (!voiceInputActive &&
-              (pendingAction.isLastQuestion
+              (pendingAction.completesOnAnswer
                 ? !pendingAction.isComplete
                 : !pendingAction.canAdvance))
           }
@@ -357,9 +323,9 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           {formatPendingPrimaryActionLabel(
             {
               compact,
-              isLastQuestion: pendingAction.isLastQuestion,
+              completesOnAnswer: pendingAction.completesOnAnswer,
               isResponding: pendingAction.isResponding,
-              questionIndex: pendingAction.questionIndex,
+              questionCount: pendingAction.questionCount,
             },
             m,
           )}

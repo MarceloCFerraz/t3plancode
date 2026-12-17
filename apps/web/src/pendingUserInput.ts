@@ -83,7 +83,8 @@ export interface PendingUserInputProgress<Q extends UserInputQuestion = UserInpu
   resolvedAnswer: PendingUserInputAnswer | null;
   usingCustomAnswer: boolean;
   answeredQuestionCount: number;
-  isLastQuestion: boolean;
+  /** Every question other than the active one is answered, so answering it sends the response. */
+  completesOnAnswer: boolean;
   isComplete: boolean;
   canAdvance: boolean;
 }
@@ -126,6 +127,30 @@ export function withdrawDisplacedCustomAnswerFromPrompt(
   return after.length === 0 ? before.slice(0, -DISPLACED_ANSWER_SEPARATOR.length) : before + after;
 }
 
+function isQuestionAnswered(
+  question: UserInputQuestion,
+  draftAnswers: Record<string, PendingUserInputDraftAnswer>,
+): boolean {
+  return buildPendingUserInputAnswers([question], draftAnswers) !== null;
+}
+
+/**
+ * The first question after `fromIndex`, wrapping to the start, that still needs an answer.
+ * Optional questions count as answered. Null when every question is answered.
+ */
+export function nextUnansweredQuestionIndex(
+  questions: ReadonlyArray<UserInputQuestion>,
+  draftAnswers: Record<string, PendingUserInputDraftAnswer>,
+  fromIndex: number,
+): number | null {
+  for (let step = 1; step <= questions.length; step += 1) {
+    const index = (fromIndex + step) % questions.length;
+    const question = questions[index];
+    if (question && !isQuestionAnswered(question, draftAnswers)) return index;
+  }
+  return null;
+}
+
 function countAnsweredPendingUserInputQuestions(
   questions: ReadonlyArray<UserInputQuestion>,
   draftAnswers: Record<string, PendingUserInputDraftAnswer>,
@@ -152,8 +177,10 @@ export function derivePendingUserInputProgress<Q extends UserInputQuestion>(
   const customAnswer =
     activeQuestion?.allowCustomAnswer === false ? "" : (activeDraft?.customAnswer ?? "");
   const answeredQuestionCount = countAnsweredPendingUserInputQuestions(questions, draftAnswers);
-  const isLastQuestion =
-    questions.length === 0 ? true : normalizedQuestionIndex >= questions.length - 1;
+  const completesOnAnswer = questions.every(
+    (question, index) =>
+      index === normalizedQuestionIndex || isQuestionAnswered(question, draftAnswers),
+  );
 
   return {
     questionIndex: normalizedQuestionIndex,
@@ -167,10 +194,8 @@ export function derivePendingUserInputProgress<Q extends UserInputQuestion>(
     usingCustomAnswer:
       (activeQuestion?.initialAnswer !== undefined ? customAnswer : customAnswer.trim()).length > 0,
     answeredQuestionCount,
-    isLastQuestion,
+    completesOnAnswer,
     isComplete: buildPendingUserInputAnswers(questions, draftAnswers) !== null,
-    canAdvance:
-      activeQuestion !== null &&
-      buildPendingUserInputAnswers([activeQuestion], draftAnswers) !== null,
+    canAdvance: activeQuestion !== null && isQuestionAnswered(activeQuestion, draftAnswers),
   };
 }

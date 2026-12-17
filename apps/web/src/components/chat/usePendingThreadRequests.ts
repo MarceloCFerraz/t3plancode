@@ -44,6 +44,7 @@ import {
   carryDisplacedCustomAnswerIntoPrompt,
   withdrawDisplacedCustomAnswerFromPrompt,
   derivePendingUserInputProgress,
+  nextUnansweredQuestionIndex,
   answerContextRecords,
   projectPendingUserInputAnswer,
   threadContextsReferencedByAnswer,
@@ -687,29 +688,38 @@ export function usePendingThreadRequests(input: {
     if (!activePendingUserInput || activePendingUserInput.responseCapability === "not_resumable") {
       return;
     }
-    const { activePendingProgress, activePendingResolvedAnswers } =
+    const { activePendingProgress, activePendingResolvedAnswers, activePendingDraftAnswers } =
       readPendingUserInputDraft(draftScope);
     if (!activePendingProgress) return;
-    if (activePendingProgress.isLastQuestion) {
-      if (activePendingResolvedAnswers) {
-        void onRespondToUserInput(activePendingUserInput.requestId, activePendingResolvedAnswers);
-      }
+    if (activePendingResolvedAnswers) {
+      void onRespondToUserInput(activePendingUserInput.requestId, activePendingResolvedAnswers);
       return;
     }
     if (!activePendingProgress.canAdvance) return;
-    setActivePendingUserInputQuestionIndex(activePendingProgress.questionIndex + 1);
+    const nextIndex = nextUnansweredQuestionIndex(
+      activePendingUserInput.questions,
+      activePendingDraftAnswers,
+      activePendingProgress.questionIndex,
+    );
+    if (nextIndex !== null) setActivePendingUserInputQuestionIndex(nextIndex);
   };
   const onAdvanceActivePendingUserInputStable = useStableCallback(onAdvanceActivePendingUserInput);
 
-  const onPreviousActivePendingUserInputQuestion = () => {
+  const moveActivePendingUserInputQuestion = (step: -1 | 1) => {
     const { activePendingProgress } = readPendingUserInputDraft(draftScope);
-    if (!activePendingProgress) {
+    if (!activePendingProgress || !activePendingUserInput) {
       return;
     }
-    setActivePendingUserInputQuestionIndex(Math.max(activePendingProgress.questionIndex - 1, 0));
+    const lastIndex = activePendingUserInput.questions.length - 1;
+    setActivePendingUserInputQuestionIndex(
+      Math.min(Math.max(activePendingProgress.questionIndex + step, 0), lastIndex),
+    );
   };
-  const onPreviousActivePendingUserInputQuestionStable = useStableCallback(
-    onPreviousActivePendingUserInputQuestion,
+  const onPreviousActivePendingUserInputQuestionStable = useStableCallback(() =>
+    moveActivePendingUserInputQuestion(-1),
+  );
+  const onNextActivePendingUserInputQuestionStable = useStableCallback(() =>
+    moveActivePendingUserInputQuestion(1),
   );
 
   return {
@@ -726,5 +736,6 @@ export function usePendingThreadRequests(input: {
     onAdvanceActivePendingUserInput,
     onAdvanceActivePendingUserInputStable,
     onPreviousActivePendingUserInputQuestion: onPreviousActivePendingUserInputQuestionStable,
+    onNextActivePendingUserInputQuestion: onNextActivePendingUserInputQuestionStable,
   };
 }

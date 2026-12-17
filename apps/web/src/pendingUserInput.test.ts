@@ -7,6 +7,7 @@ import {
   answerContextRecords,
   carryDisplacedCustomAnswerIntoPrompt,
   derivePendingUserInputProgress,
+  nextUnansweredQuestionIndex,
   projectPendingUserInputAnswer,
   withdrawDisplacedCustomAnswerFromPrompt,
 } from "./pendingUserInput";
@@ -121,7 +122,7 @@ describe("pending user input question progress", () => {
       customAnswer: "",
       resolvedAnswer: "Orchestration-first",
       answeredQuestionCount: 1,
-      isLastQuestion: false,
+      completesOnAnswer: false,
       isComplete: false,
       canAdvance: true,
     });
@@ -156,6 +157,52 @@ describe("pending user input question progress", () => {
         1,
       ),
     ).toMatchObject({ canAdvance: true, isComplete: true });
+  });
+
+  it("completes on answer only when every other question is answered, wherever it sits", () => {
+    const scopeAnswered = { scope: { selectedOptionValues: ["Orchestration-first"] } };
+    expect(derivePendingUserInputProgress(questions, {}, 1)).toMatchObject({
+      completesOnAnswer: false,
+    });
+    expect(derivePendingUserInputProgress(questions, scopeAnswered, 1)).toMatchObject({
+      completesOnAnswer: true,
+    });
+    expect(
+      derivePendingUserInputProgress(
+        questions,
+        { compat: { selectedOptionValues: ["Keep current envelope"] } },
+        0,
+      ),
+    ).toMatchObject({ completesOnAnswer: true });
+  });
+});
+
+describe("nextUnansweredQuestionIndex", () => {
+  const optionQuestion = (id: string) => ({
+    ...singleSelectQuestion,
+    id,
+    options: [{ label: "Yes", description: "Yes" }],
+  });
+  const questions = [optionQuestion("a"), optionQuestion("b"), optionQuestion("c")];
+  const answered = { selectedOptionValues: ["Yes"] };
+
+  it("skips answered questions after the current one", () => {
+    expect(nextUnansweredQuestionIndex(questions, { b: answered }, 0)).toBe(2);
+  });
+
+  it("wraps to an earlier unanswered question", () => {
+    expect(nextUnansweredQuestionIndex(questions, { b: answered, c: answered }, 2)).toBe(0);
+  });
+
+  it("returns null when every question is answered", () => {
+    expect(
+      nextUnansweredQuestionIndex(questions, { a: answered, b: answered, c: answered }, 1),
+    ).toBeNull();
+  });
+
+  it("treats an optional question as answered", () => {
+    const withOptional = [questions[0]!, { ...optionQuestion("b"), required: false }];
+    expect(nextUnansweredQuestionIndex(withOptional, { a: answered }, 0)).toBeNull();
   });
 });
 

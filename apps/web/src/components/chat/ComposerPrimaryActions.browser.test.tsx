@@ -28,7 +28,6 @@ function setup() {
     isEnvironmentUnavailable: false,
     isPreparingWorktree: false,
     hasSendableContent: false,
-    onPreviousPendingQuestion: vi.fn(),
     onInterrupt: vi.fn(),
     onResume: vi.fn(),
     onSubmitMessage: vi.fn(),
@@ -43,8 +42,8 @@ it.each(["resume", "draft", "question"] as const)(
     const pendingAction =
       mode === "question"
         ? {
-            questionIndex: 0,
-            isLastQuestion: true,
+            questionCount: 1,
+            completesOnAnswer: true,
             canAdvance: true,
             isResponding: false,
             isComplete: true,

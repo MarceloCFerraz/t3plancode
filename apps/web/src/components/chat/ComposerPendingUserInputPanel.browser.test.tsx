@@ -38,6 +38,8 @@ function panel(onToggleOption: (questionId: string, optionValue: string) => bool
       questionIndex={0}
       onToggleOption={onToggleOption}
       onAdvance={vi.fn()}
+      onPrevious={vi.fn()}
+      onNext={vi.fn()}
       onDismiss={vi.fn()}
     />
   );
