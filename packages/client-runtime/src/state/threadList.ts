@@ -19,9 +19,11 @@ import { adjacentGroupMembers, placePinnedGroups } from "./threadGroups.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 import { isShownUnderParent, movedThreadCopyKeys } from "./threadShell.ts";
 import {
+  resolveThreadActivityTimestamp,
   sortActiveThreadsByOrderKey,
   sortPinnedThreadsByOrderKey,
   sortSettledThreads,
+  toSortableTimestamp,
   type SettledThreadTimestampInput,
 } from "./threadSort.ts";
 
@@ -484,6 +486,46 @@ export function searchThreadList<
     return thread && !listed.has(thread) ? [thread] : [];
   });
   return { titleMatches, contentMatches };
+}
+
+/** How thread search results are ordered: by last activity, or as `searchThreadList` ranks them. */
+export type ThreadSearchSortOrder = "activity-desc" | "activity-asc" | "best-match";
+
+export const THREAD_SEARCH_SORT_ORDERS: ReadonlyArray<ThreadSearchSortOrder> = [
+  "activity-desc",
+  "activity-asc",
+  "best-match",
+];
+
+/** The order a sort toggle moves to next, wrapping back to the first. */
+export function nextThreadSearchSortOrder(order: ThreadSearchSortOrder): ThreadSearchSortOrder {
+  const index = THREAD_SEARCH_SORT_ORDERS.indexOf(order);
+  return THREAD_SEARCH_SORT_ORDERS[(index + 1) % THREAD_SEARCH_SORT_ORDERS.length]!;
+}
+
+/**
+ * Orders search results by last activity (the time their rows show), newest or oldest first, keeping the
+ * given order between threads with the same activity. `best-match` returns the
+ * results unchanged.
+ */
+export function sortThreadSearchResults<
+  T extends Pick<EnvironmentThreadShell, "latestUserMessageAt" | "latestRun" | "updatedAt">,
+>(threads: readonly T[], order: ThreadSearchSortOrder): readonly T[] {
+  if (order === "best-match") return threads;
+  const direction = order === "activity-desc" ? -1 : 1;
+  return threads
+    .map((thread) => ({
+      thread,
+      activityAt:
+        toSortableTimestamp(resolveThreadActivityTimestamp(thread) ?? undefined) ??
+        Number.NEGATIVE_INFINITY,
+    }))
+    .sort((left, right) =>
+      left.activityAt === right.activityAt
+        ? 0
+        : direction * (left.activityAt < right.activityAt ? -1 : 1),
+    )
+    .map(({ thread }) => thread);
 }
 
 /** The thread list's older-settled scope per environment: its scoped projects, or every project. */

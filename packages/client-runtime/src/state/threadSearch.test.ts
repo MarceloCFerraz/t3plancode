@@ -1,6 +1,7 @@
 import {
   EnvironmentId,
   ProjectId,
+  RunId,
   ThreadId,
   type OrchestrationSearchThreadsResult,
   type OrchestrationV2SearchThreadsInput,
@@ -10,7 +11,11 @@ import * as Cause from "effect/Cause";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
-import { searchThreadList } from "./threadList.ts";
+import {
+  nextThreadSearchSortOrder,
+  searchThreadList,
+  sortThreadSearchResults,
+} from "./threadList.ts";
 
 import {
   createThreadSearchResultsAtomFamily,
@@ -146,6 +151,7 @@ describe("searchThreadList", () => {
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: latestUserMessageAt,
     latestUserMessageAt,
+    latestRun: null,
     opens: null,
   });
   const threads = [
@@ -188,6 +194,57 @@ describe("searchThreadList", () => {
     });
     expect(result.titleMatches.map((thread) => thread.id)).toEqual(["thread-1"]);
     expect(result.contentMatches.map((thread) => thread.id)).toEqual(["thread-4", "thread-2"]);
+  });
+
+  const ids = (sorted: ReadonlyArray<{ readonly id: string }>) => sorted.map(({ id }) => id);
+
+  it("lists results by last activity, newest first, keeping ties in ranked order", () => {
+    expect(ids(sortThreadSearchResults(threads, "activity-desc"))).toEqual([
+      "thread-2",
+      "thread-4",
+      "thread-1",
+      "thread-3",
+    ]);
+  });
+
+  it("lists results by last activity, oldest first, keeping ties in ranked order", () => {
+    expect(ids(sortThreadSearchResults(threads, "activity-asc"))).toEqual([
+      "thread-3",
+      "thread-1",
+      "thread-2",
+      "thread-4",
+    ]);
+  });
+
+  it("sorts by the activity time a row shows, counting a run newer than the last message", () => {
+    const runAfterMessage = {
+      ...searchThread("thread-run", "Agent kept working", "2026-09-01T00:00:00.000Z"),
+      latestRun: {
+        runId: RunId.make("run-1"),
+        status: "completed" as const,
+        requestedAt: "2026-09-01T00:00:00.000Z",
+        startedAt: "2026-09-01T00:00:00.000Z",
+        completedAt: "2026-10-25T00:00:00.000Z",
+        assistantMessageId: null,
+      },
+    };
+    expect(ids(sortThreadSearchResults([...threads, runAfterMessage], "activity-desc"))).toEqual([
+      "thread-run",
+      "thread-2",
+      "thread-4",
+      "thread-1",
+      "thread-3",
+    ]);
+  });
+
+  it("keeps the ranked order for best match", () => {
+    expect(sortThreadSearchResults(threads, "best-match")).toBe(threads);
+  });
+
+  it("cycles the sort toggle from newest to oldest to best match and back", () => {
+    expect(nextThreadSearchSortOrder("activity-desc")).toBe("activity-asc");
+    expect(nextThreadSearchSortOrder("activity-asc")).toBe("best-match");
+    expect(nextThreadSearchSortOrder("best-match")).toBe("activity-desc");
   });
 });
 

@@ -45,7 +45,9 @@ import {
   PROJECT_FOLDER_PREVIEW_COUNT,
   resolveOlderSettledScopes,
   searchThreadList,
+  sortThreadSearchResults,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
+  THREAD_SEARCH_SORT_ORDERS,
   THREAD_LIST_SETTLED_PAGE_COUNT,
 } from "@t3tools/client-runtime/state/thread-list";
 import { activeSortKeys, sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
@@ -395,6 +397,8 @@ const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
 const REVEAL_ROW_CLASS_NAME =
   "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
+const THREAD_SEARCH_SORT_ORDER_KEY = "t3code:sidebar:thread-search-sort:v1";
+const ThreadSearchSortOrderSchema = Schema.Literals(THREAD_SEARCH_SORT_ORDERS);
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
 
@@ -1102,6 +1106,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const [optimisticDrop, setOptimisticDrop] = useState<SidebarOptimisticDrop | null>(null);
   const threadSearchInputRef = useRef<HTMLInputElement>(null);
   const [threadSearchQuery, setThreadSearchQuery] = useState("");
+  const [threadSearchSortOrder, setThreadSearchSortOrder] = useLocalStorage(
+    THREAD_SEARCH_SORT_ORDER_KEY,
+    "activity-desc",
+    ThreadSearchSortOrderSchema,
+  );
   const [searchHighlightKey, setSearchHighlightKey] = useState<string | null>(null);
   const [scrollActiveSearchResult, setScrollActiveSearchResult] = useState(true);
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
@@ -1555,7 +1564,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       // Keep the unvirtualized sidebar search list bounded when a query matches a large project name.
       titleLimit: 50,
     });
-  const threadSearchResults = [...threadTitleResults, ...threadContentResults];
+  const threadSearchResults = sortThreadSearchResults(
+    [...threadTitleResults, ...threadContentResults],
+    threadSearchSortOrder,
+  );
   // Only rows listed for their messages show one, and open find on it.
   const threadSearchMatchByKey = new Map(
     threadContentResults.flatMap((thread) => {
@@ -3804,6 +3816,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 setSearchHighlightKey(null);
               }}
               onSearchKeyDown={handleThreadSearchKeyDown}
+              searchSortOrder={threadSearchSortOrder}
+              onSearchSortOrderChange={setThreadSearchSortOrder}
               isSearching={isSearchingThreads}
               searchResultCount={threadSearchResults.length}
               activeSearchResultIndex={activeSearchResultIndex}

@@ -1,5 +1,17 @@
 import { useGT } from "gt-react";
-import { HistoryIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import {
+  ArrowDownWideNarrowIcon,
+  ArrowUpNarrowWideIcon,
+  HistoryIcon,
+  SearchIcon,
+  SquarePenIcon,
+  TextSearchIcon,
+  XIcon,
+} from "lucide-react";
+import {
+  nextThreadSearchSortOrder,
+  type ThreadSearchSortOrder,
+} from "@t3tools/client-runtime/state/thread-list";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -27,6 +39,8 @@ export interface SidebarThreadHeaderProps {
   searchQuery: string;
   onSearchQueryChange: (value: string) => void;
   onSearchKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
+  searchSortOrder: ThreadSearchSortOrder;
+  onSearchSortOrderChange: (order: ThreadSearchSortOrder) => void;
   isSearching: boolean;
   searchResultCount: number;
   activeSearchResultIndex: number;
@@ -45,6 +59,8 @@ export function SidebarThreadHeader({
   searchQuery,
   onSearchQueryChange,
   onSearchKeyDown,
+  searchSortOrder,
+  onSearchSortOrderChange,
   isSearching,
   searchResultCount,
   activeSearchResultIndex,
@@ -111,6 +127,9 @@ export function SidebarThreadHeader({
           </Menu>
         ) : null}
         {isSearching ? (
+          <SearchSortButton order={searchSortOrder} onChange={onSearchSortOrderChange} />
+        ) : null}
+        {isSearching ? (
           <Button
             type="button"
             size="icon-micro"
@@ -151,6 +170,45 @@ export function SidebarThreadHeader({
         </SidebarHeaderIconButton>
       </div>
     </div>
+  );
+}
+
+function SearchSortButton({
+  order,
+  onChange,
+}: {
+  order: ThreadSearchSortOrder;
+  onChange: (order: ThreadSearchSortOrder) => void;
+}) {
+  const gt = useGT();
+  const label =
+    order === "activity-desc"
+      ? gt`Sort: Activity date (desc)`
+      : order === "activity-asc"
+        ? gt`Sort: Activity date (asc)`
+        : gt`Sort: Best match`;
+  const Icon =
+    order === "activity-desc"
+      ? ArrowDownWideNarrowIcon
+      : order === "activity-asc"
+        ? ArrowUpNarrowWideIcon
+        : TextSearchIcon;
+  return (
+    <SharedTooltipTrigger
+      render={
+        <Button
+          type="button"
+          size="icon-micro"
+          variant="ghost-muted"
+          className="shrink-0"
+          aria-label={label}
+          onClick={() => onChange(nextThreadSearchSortOrder(order))}
+        />
+      }
+      label={label}
+    >
+      <Icon className="size-3" />
+    </SharedTooltipTrigger>
   );
 }
 
