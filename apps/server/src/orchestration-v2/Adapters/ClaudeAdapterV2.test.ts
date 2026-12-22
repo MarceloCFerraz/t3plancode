@@ -9717,17 +9717,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         assert.equal(terminal.status, "completed");
         assert.deepEqual(reportedContextTokens(harness.events), [1_075, 400, 460]);
         assert.deepEqual(
-          harness.events
-            .flatMap((event) =>
-              event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
-                ? [event.providerTurn.tokenUsage]
-                : [],
-            )
-            .map(({ autoCompactThreshold, autoCompactWindow }) => [
-              autoCompactThreshold,
-              autoCompactWindow,
-            ]),
-          Array(3).fill([threshold, threshold && threshold + 33_000]),
+          harness.events.flatMap((event) =>
+            event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
+              ? [event.providerTurn.tokenUsage.autoCompactThreshold]
+              : [],
+          ),
+          [threshold, threshold, threshold],
         );
       }).pipe(
         Effect.provide(

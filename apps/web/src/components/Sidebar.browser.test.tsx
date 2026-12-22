@@ -1007,7 +1007,7 @@ describe("sidebar thread card layout", () => {
       },
       pendingBackgroundTasks: [],
       runningSubagentCount: 4,
-      contextWindow: { usedTokens: 182_000, maxTokens: 1_000_000, autoCompactWindow: 150_000 },
+      contextWindow: { usedTokens: 182_000, maxTokens: 1_000_000 },
     });
     const workingWithoutSubagents = makeThreadFixture({
       environmentId: proj.environmentId,
@@ -1080,8 +1080,8 @@ describe("sidebar thread card layout", () => {
     expect(withoutBadgeRow.querySelector('[role="img"][aria-label*="subagent"]')).toBeNull();
 
     expect(withoutBadgeRow.querySelector('[role="img"][aria-label$="tokens"]')).toBeNull();
-    const contextRing = screen.getByRole("img", { name: "182K / 150K tokens" });
+    const contextRing = screen.getByRole("img", { name: "182K / 1M tokens" });
     await userEvent.hover(contextRing);
-    await expect.element(page.getByText("182K / 150K tokens")).toBeVisible();
+    await expect.element(page.getByText("182K / 1M tokens")).toBeVisible();
   });
 });

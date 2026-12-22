@@ -2071,34 +2071,19 @@ export const idleCompactionPatch = (settings: IdleCompactionSettings, mode: Idle
       ? { compactIdleThreads: mode }
       : { compactIdleThreads: mode === "beforeCacheExpires" };
 
-const providerInstanceConfig = (
-  settings: Pick<ServerSettings, "providerInstances">,
-  instanceId: ProviderInstanceId,
-): unknown =>
-  (Object.hasOwn(settings.providerInstances, instanceId)
-    ? settings.providerInstances[instanceId]?.config
-    : undefined) ?? {};
-
 export const resolveIdleCompaction = (
   settings: Pick<ServerSettings, "providerInstances" | "compactIdleThreads" | "idleCompaction">,
   instanceId: ProviderInstanceId,
 ): IdleCompactionMode => {
-  const override = decodeClaudeSettings(providerInstanceConfig(settings, instanceId)).pipe(
+  const instance = Object.hasOwn(settings.providerInstances, instanceId)
+    ? settings.providerInstances[instanceId]
+    : undefined;
+  const override = decodeClaudeSettings(instance?.config ?? {}).pipe(
     Option.map((config) => config.idleCompaction),
     Option.getOrElse(() => "default" as const),
   );
   return override === "default" ? globalIdleCompaction(settings) : override;
 };
-
-/** The "Auto-compact after" limit set on a Claude instance, or null when it is left empty. */
-export const claudeAutoCompactWindowSetting = (
-  settings: Pick<ServerSettings, "providerInstances">,
-  instanceId: ProviderInstanceId,
-): number | null =>
-  decodeClaudeSettings(providerInstanceConfig(settings, instanceId)).pipe(
-    Option.map((config) => Number(config.autoCompactWindow) || null),
-    Option.getOrNull,
-  );
 
 export const ServerSettingsOperation = Schema.Literals([
   "normalize",

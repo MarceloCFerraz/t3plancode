@@ -192,28 +192,11 @@ it.each([
 });
 
 it.each([
-  {
-    name: "the model's size without a limit",
-    reported: undefined,
-    setting: null,
-    limit: 1_000_000,
-  },
-  { name: "the limit the provider reported", reported: 400_000, setting: null, limit: 400_000 },
-  {
-    name: "the setting over a reported limit",
-    reported: 400_000,
-    setting: 300_000,
-    limit: 300_000,
-  },
-  {
-    name: "the model's size under a larger limit",
-    reported: 400_000,
-    setting: 2_000_000,
-    limit: 1_000_000,
-  },
-])("measures context against $name", ({ reported, setting, limit }) => {
-  const contextWindow = { usedTokens: 800_000, maxTokens: 1_000_000, autoCompactWindow: reported };
-  expect(contextTokenLimit(contextWindow, setting)).toBe(limit);
+  { name: "the auto-compact limit", autoCompactWindow: 400_000, limit: 400_000 },
+  { name: "the model's size without a limit", autoCompactWindow: undefined, limit: 1_000_000 },
+  { name: "the model's size under a larger limit", autoCompactWindow: 2_000_000, limit: 1_000_000 },
+])("measures context against $name", ({ autoCompactWindow, limit }) => {
+  expect(contextTokenLimit(1_000_000, autoCompactWindow)).toBe(limit);
 });
 
 describe("formatContextWindowTokens", () => {

@@ -24,10 +24,17 @@ import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import {
   createClaudeAdapterV2,
+  readClaudeLaunchArgSettings,
   resolveClaudeModeAvailability,
   type ClaudeAdapterV2DriverEnv,
 } from "../../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import { ProviderDriverError } from "../Errors.ts";
+import {
+  claudeUserSettingsChanges,
+  NO_AUTO_COMPACT_WINDOWS,
+  readClaudeAutoCompactWindows,
+  reportClaudeAutoCompactWindows,
+} from "../claudeAutoCompact.ts";
 import { claudeUsageReader } from "./claudeUsage.ts";
 import { makeClaudeScopedLimitNames, recordClaudeUsageResponse } from "../claudeUsageLimits.ts";
 import * as ClaudeResetCredits from "../claudeResetCredits.ts";
@@ -408,7 +415,9 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     );
 
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
-    const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<ClaudeSettings>>({
+    const managedSnapshot = yield* makeManagedServerProvider<
+      ProviderSnapshotSettings<ClaudeSettings>
+    >({
       resolveMaintenance,
       getSettings: snapshotSettings.getSettings,
       streamSettings: snapshotSettings.streamSettings,
@@ -451,13 +460,44 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
           }),
       ),
     );
-    readCurrentSnapshot = snapshot.getSnapshot;
+    readCurrentSnapshot = managedSnapshot.getSnapshot;
+
+    const claudeEnvironment = yield* makeClaudeEnvironment(effectiveConfig, processEnv);
+    const snapshot = yield* reportClaudeAutoCompactWindows({
+      managed: managedSnapshot,
+      readWindows: readClaudeLaunchArgSettings({
+        settings: effectiveConfig,
+        cwd: null,
+        fileSystem,
+        path,
+      }).pipe(
+        Effect.flatMap((launchArgSettings) =>
+          readClaudeAutoCompactWindows({
+            settings: effectiveConfig,
+            environment: claudeEnvironment,
+            homePath: configDir,
+            cwd: null,
+            launchArgSettings,
+          }),
+        ),
+        Effect.orElseSucceed(() => NO_AUTO_COMPACT_WINDOWS),
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+        Effect.provideService(HostProcess.HomeDirectory, homeDirectory),
+      ),
+      settingsChanges: effectiveConfig.enabled
+        ? claudeUserSettingsChanges(configDir).pipe(
+            Stream.provideService(FileSystem.FileSystem, fileSystem),
+            Stream.provideService(Path.Path, path),
+          )
+        : Stream.empty,
+    });
 
     const auth = yield* makeClaudeAuth({
       instanceId,
       credentialKey: continuationGroupKey,
       binaryPath: effectiveConfig.binaryPath,
-      environment: yield* makeClaudeEnvironment(effectiveConfig, processEnv),
+      environment: claudeEnvironment,
       onChanged: Cache.invalidateAll(capabilitiesProbeCache).pipe(
         Effect.andThen(snapshot.refresh),
         Effect.ignore,

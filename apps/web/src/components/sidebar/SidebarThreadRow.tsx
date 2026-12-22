@@ -1637,9 +1637,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "context":
         return thread.contextWindow ? (
           <SidebarContextRing
-            environmentId={thread.environmentId}
-            providerInstanceId={modelInstanceId}
             contextWindow={thread.contextWindow}
+            autoCompactWindow={selectedModel?.autoCompactWindow}
           />
         ) : null;
       case "pullRequest":

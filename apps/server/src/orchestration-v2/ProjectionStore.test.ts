@@ -12,7 +12,6 @@ import {
   ContextHandoffId,
   MessageId,
   type ModelSelection,
-  type OrchestrationV2ShellContextWindow,
   type OrchestrationV2TurnItem,
   type OrchestrationV2ThreadHistoryPage,
   type OrchestrationV2ThreadShellSnapshot,
@@ -1974,7 +1973,6 @@ it.effect(
         readonly ordinal: number;
         readonly usedTokens: number;
         readonly maxTokens: number | null;
-        readonly autoCompactWindow?: number;
         readonly providerThreadId?: ProviderThreadId;
         readonly runAttemptId?: RunAttemptId;
       }) => {
@@ -1997,14 +1995,13 @@ it.effect(
             tokenUsage: {
               usedTokens: input.usedTokens,
               maxTokens: input.maxTokens,
-              autoCompactWindow: input.autoCompactWindow,
               updatedAt: DateTime.formatIso(at),
             },
           },
         });
       };
       const assertContextWindow = Effect.fnUntraced(function* (
-        expected: OrchestrationV2ShellContextWindow | undefined,
+        expected: { readonly usedTokens: number; readonly maxTokens: number } | undefined,
       ) {
         const fromGet = yield* store.getThreadShell(threadId);
         const fromSnapshot = (yield* store.getShellSnapshot()).threads.find(
@@ -2040,17 +2037,8 @@ it.effect(
       yield* assertContextWindow({ usedTokens: 40_000, maxTokens: 200_000 });
 
       yield* reportUsage({ ordinal: 1, usedTokens: 50_000, maxTokens: 200_000 });
-      yield* reportUsage({
-        ordinal: 2,
-        usedTokens: 60_000,
-        maxTokens: 200_000,
-        autoCompactWindow: 150_000,
-      });
-      yield* assertContextWindow({
-        usedTokens: 60_000,
-        maxTokens: 200_000,
-        autoCompactWindow: 150_000,
-      });
+      yield* reportUsage({ ordinal: 2, usedTokens: 60_000, maxTokens: 200_000 });
+      yield* assertContextWindow({ usedTokens: 60_000, maxTokens: 200_000 });
 
       yield* reportUsage({ ordinal: 3, usedTokens: 70_000, maxTokens: null });
       yield* assertContextWindow(undefined);

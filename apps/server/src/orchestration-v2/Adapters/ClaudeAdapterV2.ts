@@ -214,7 +214,11 @@ import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { spawnAndCollect } from "@t3tools/provider-core/server/snapshotProbe";
 import { signalProcessGroup } from "@t3tools/provider-core/server/processGroup";
 import {
-  claudeLocalSettingsDirectory,
+  readClaudeAutoCompactWindows,
+  readClaudeSettingsSnapshot,
+  type ClaudeSettingsSource,
+} from "../../provider/claudeAutoCompact.ts";
+import {
   claudeSignedOutMessage,
   makeClaudeEnvironment,
   mergeClaudeProcessEnvironment,
@@ -301,18 +305,10 @@ function claudePromptCacheTtlMs(
 // getContextUsage reports a 150,000 window as a 117,000 threshold, for every catalog model.
 const CLAUDE_AUTO_COMPACT_RESERVE_TOKENS = 33_000;
 
-// Claude Code's isEnvTruthy.
-function isClaudeEnvTruthy(value: string | undefined): boolean {
-  return value !== undefined && ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
-}
-
 function claudeAutoCompactThreshold(autoCompactWindow: string, maxTokens: number | null) {
   const windowTokens = Number(autoCompactWindow);
   return windowTokens > 0 && (maxTokens === null || windowTokens < maxTokens)
-    ? {
-        autoCompactThreshold: windowTokens - CLAUDE_AUTO_COMPACT_RESERVE_TOKENS,
-        autoCompactWindow: windowTokens,
-      }
+    ? { autoCompactThreshold: windowTokens - CLAUDE_AUTO_COMPACT_RESERVE_TOKENS }
     : {};
 }
 
@@ -4262,31 +4258,6 @@ const decodeClaudeSubagentCacheSettings = Schema.decodeUnknownEffect(
     ),
   ),
 );
-const decodeClaudeCompactSettings = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({
-      autoCompactEnabled: Schema.optionalKey(Schema.Unknown),
-      autoCompactWindow: Schema.optionalKey(Schema.Unknown),
-      modelSettings: Schema.optionalKey(Schema.Unknown),
-    }),
-  ),
-);
-const decodeClaudeCompactWindow = Schema.decodeUnknownOption(Schema.Int);
-// Claude Code reads token-count env values like "400k" or "1M": trimmed, optional k/m multiplier.
-const parseClaudeEnvTokenCount = (value: string) => {
-  const trimmed = value.trim();
-  const suffix = trimmed.slice(-1).toLowerCase();
-  const multiplier = suffix === "k" ? 1_000 : suffix === "m" ? 1_000_000 : 1;
-  return Number(multiplier === 1 ? trimmed : trimmed.slice(0, -1)) * multiplier;
-};
-const decodeClaudeEnvSettings = Schema.decodeUnknownOption(
-  fromLenientJson(
-    Schema.StructWithRest(
-      Schema.Struct({ env: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)) }),
-      [Schema.Record(Schema.String, Schema.Unknown)],
-    ),
-  ),
-);
 
 function claudeBypassAvailability(
   settings: typeof ClaudeBypassSettings.Type,
@@ -6690,128 +6661,29 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
     },
   );
 
-  const settingsFilesByPrecedence = Effect.fn("ClaudeAdapterV2.settingsFilesByPrecedence")(
-    function* (cwd: string | null) {
-      const localDirectory =
-        cwd === null
-          ? null
-          : yield* claudeLocalSettingsDirectory(cwd).pipe(
-              Effect.provideService(FileSystem.FileSystem, fileSystem),
-              Effect.provideService(Path.Path, path),
-            );
-      return [
-        ...(cwd === null || localDirectory === null
-          ? []
-          : [
-              path.join(localDirectory, ".claude", "settings.local.json"),
-              ...(localDirectory === cwd ? [] : [path.join(cwd, ".claude", "settings.local.json")]),
-              path.join(cwd, ".claude", "settings.json"),
-            ]),
-        path.join(homePath, "settings.json"),
-      ];
-    },
-  );
-  // Read a fresh snapshot per turn; settings can change while the SDK process stays alive.
-  // Precedence: --settings > root local > cwd local > project > user > process environment.
-  const readSettingsSnapshot = Effect.fn("ClaudeAdapterV2.readSettingsSnapshot")(function* (
+  const settingsSource = (
     cwd: string | null,
     launchArgSettings: ClaudeSdkSettings | undefined,
-  ) {
-    const rawFiles = yield* Effect.forEach(
-      yield* settingsFilesByPrecedence(cwd),
-      (filePath) => fileSystem.readFileString(filePath).pipe(Effect.orElseSucceed(() => undefined)),
-      { concurrency: "unbounded" },
-    );
-    const contents = rawFiles.filter((raw): raw is string => raw !== undefined);
-    const envSources = [
-      launchArgSettings?.env,
-      ...contents.map((raw) => Option.getOrUndefined(decodeClaudeEnvSettings(raw))?.env),
-      adapterOptions.environment,
-    ];
-    const readEnv = (name: string) => {
-      for (const source of envSources) {
-        const value = source?.[name];
-        if (typeof value === "string") return value;
-      }
-      return undefined;
-    };
-    return { contents, readEnv };
+  ): ClaudeSettingsSource => ({
+    settings: adapterOptions.settings,
+    environment: adapterOptions.environment,
+    homePath,
+    cwd,
+    launchArgSettings,
   });
   const resolveToolSearchOverride = Effect.fn("ClaudeAdapterV2.resolveToolSearchOverride")(
     function* (cwd: string | null, launchArgSettings: ClaudeSdkSettings | undefined) {
       const launchValue = launchArgSettings?.env?.ENABLE_TOOL_SEARCH;
       if (typeof launchValue === "string") return claudeToolSearchOverride(launchValue);
-      const { readEnv } = yield* readSettingsSnapshot(cwd, launchArgSettings);
+      const { readEnv } = yield* readClaudeSettingsSnapshot(
+        settingsSource(cwd, launchArgSettings),
+      ).pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+      );
       return claudeToolSearchOverride(readEnv("ENABLE_TOOL_SEARCH"));
     },
   );
-
-  const resolveAutoCompactWindow = Effect.fn("ClaudeAdapterV2.resolveAutoCompactWindow")(function* (
-    cwd: string | null,
-    modelSelection: ModelSelection,
-    launchArgSettings: ClaudeSdkSettings | undefined,
-  ) {
-    const launchEnvString = (name: string) => {
-      const value = launchArgSettings?.env?.[name];
-      return typeof value === "string" ? value : undefined;
-    };
-    // Launch flags have highest precedence; return early without touching disk when compaction is off.
-    if (
-      isClaudeEnvTruthy(launchEnvString("DISABLE_COMPACT")) ||
-      isClaudeEnvTruthy(launchEnvString("DISABLE_AUTO_COMPACT")) ||
-      launchArgSettings?.autoCompactEnabled === false
-    ) {
-      return "";
-    }
-    const { contents, readEnv } = yield* readSettingsSnapshot(cwd, launchArgSettings);
-    // With auto-compaction off Claude never compacts, so there is no threshold to report.
-    if (
-      isClaudeEnvTruthy(readEnv("DISABLE_COMPACT")) ||
-      isClaudeEnvTruthy(readEnv("DISABLE_AUTO_COMPACT"))
-    ) {
-      return "";
-    }
-    const compactSources = [
-      launchArgSettings,
-      ...contents.map((raw) => Option.getOrUndefined(decodeClaudeCompactSettings(raw))),
-    ];
-    const explicitEnabled = compactSources.find(
-      (entry) => typeof entry?.autoCompactEnabled === "boolean",
-    );
-    if (explicitEnabled?.autoCompactEnabled === false) return "";
-    if (adapterOptions.settings.autoCompactWindow !== "")
-      return adapterOptions.settings.autoCompactWindow;
-    const validWindow = (value: unknown) => {
-      const selected = Option.getOrUndefined(decodeClaudeCompactWindow(value));
-      return typeof selected === "number" && selected >= 100_000 && selected <= 1_000_000
-        ? String(selected)
-        : undefined;
-    };
-    // Claude gives CLAUDE_CODE_AUTO_COMPACT_WINDOW precedence over the autoCompactWindow keys.
-    const envValue = readEnv("CLAUDE_CODE_AUTO_COMPACT_WINDOW");
-    const envWindow =
-      envValue === undefined ? undefined : validWindow(parseClaudeEnvTokenCount(envValue));
-    if (envWindow !== undefined) return envWindow;
-    const model = compileClaudeModelSelection(modelSelection).apiModelId.replace(/\[1m\]$/i, "");
-    const windowFrom = (settings: unknown) => {
-      if (typeof settings !== "object" || settings === null) return undefined;
-      const models = Reflect.get(settings, "modelSettings");
-      const modelSetting =
-        typeof models === "object" && models !== null ? Reflect.get(models, model) : undefined;
-      const modelWindow =
-        typeof modelSetting === "object" && modelSetting !== null
-          ? Reflect.get(modelSetting, "autoCompactWindow")
-          : undefined;
-      return modelWindow === "auto"
-        ? ""
-        : (validWindow(modelWindow) ?? validWindow(Reflect.get(settings, "autoCompactWindow")));
-    };
-    for (const entry of compactSources) {
-      const value = windowFrom(entry);
-      if (value !== undefined) return value;
-    }
-    return "";
-  });
 
   const userInvocableSkills = (cwd: string | null) =>
     discoverClaudeSkills(
@@ -15662,10 +15534,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               querySession.nativeThreadId,
               turnInput.appThread.title,
             );
-            const autoCompactWindow = yield* resolveAutoCompactWindow(
-              querySession.settingsCwd,
-              turnInput.modelSelection,
-              querySession.launchArgSettings,
+            const autoCompactWindows = yield* readClaudeAutoCompactWindows(
+              settingsSource(querySession.settingsCwd, querySession.launchArgSettings),
+            ).pipe(
+              Effect.provideService(FileSystem.FileSystem, fileSystem),
+              Effect.provideService(Path.Path, path),
             );
             const context: ActiveClaudeTurnContext = {
               input:
@@ -15678,7 +15551,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                         querySession.nativeThreadId,
                       ),
                     },
-              autoCompactWindow,
+              autoCompactWindow: autoCompactWindows(turnInput.modelSelection),
               queryPolicy: querySession.queryPolicy,
               nativeThreadId: querySession.nativeThreadId,
               nativeTurnId,

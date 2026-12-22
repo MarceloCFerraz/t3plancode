@@ -1,5 +1,3 @@
-import type { OrchestrationV2ShellContextWindow } from "@t3tools/contracts";
-
 const formats = new Map<string, Intl.NumberFormat>();
 
 function formatFraction(value: number, locale: string | undefined): string {
@@ -12,16 +10,9 @@ function formatFraction(value: number, locale: string | undefined): string {
   return format.format(value);
 }
 
-/**
- * The tokens a thread can use before it compacts: the limit set in Settings, else the one its
- * provider reported, and never more than the model holds.
- */
-export function contextTokenLimit(
-  contextWindow: OrchestrationV2ShellContextWindow,
-  autoCompactSetting: number | null,
-): number {
-  const { maxTokens, autoCompactWindow } = contextWindow;
-  return Math.min(maxTokens, autoCompactSetting ?? autoCompactWindow ?? maxTokens);
+/** The tokens a thread can use before it compacts: its auto-compact limit, or the model's size. */
+export function contextTokenLimit(maxTokens: number, autoCompactWindow: number | undefined) {
+  return Math.min(maxTokens, autoCompactWindow ?? maxTokens);
 }
 
 /** The colour a context window meter takes as it fills up, or null while there is plenty of room. */

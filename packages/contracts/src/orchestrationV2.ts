@@ -319,7 +319,6 @@ export const OrchestrationV2ProviderTurnTokenUsage = Schema.Struct({
   reasoningOutputTokens: Schema.optional(NonNegativeInt),
   promptCacheTtlMs: Schema.optional(PositiveInt),
   autoCompactThreshold: Schema.optional(PositiveInt),
-  autoCompactWindow: Schema.optional(PositiveInt),
   promptCacheExpiresAt: Schema.optional(Schema.String),
   updatedAt: Schema.String,
 });
@@ -2601,14 +2600,10 @@ export const OrchestrationV2LatestVisibleMessageSummary = Schema.Struct({
 export type OrchestrationV2LatestVisibleMessageSummary =
   typeof OrchestrationV2LatestVisibleMessageSummary.Type;
 
-/**
- * How full a thread's context window is, from the active provider's newest usage report.
- * `autoCompactWindow` is the limit it compacts after, when that is below the model's own.
- */
+/** How full a thread's context window is, from the active provider's newest usage report. */
 export const OrchestrationV2ShellContextWindow = Schema.Struct({
   usedTokens: NonNegativeInt,
   maxTokens: PositiveInt,
-  autoCompactWindow: Schema.optional(PositiveInt),
 });
 export type OrchestrationV2ShellContextWindow = typeof OrchestrationV2ShellContextWindow.Type;
 

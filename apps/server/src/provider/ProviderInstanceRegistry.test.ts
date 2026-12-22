@@ -19,6 +19,7 @@ import {
   SecretProviderId,
   SettingsSecretValue,
   type SecretReference,
+  type ServerProvider,
 } from "@t3tools/contracts";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -33,7 +34,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
@@ -801,6 +804,59 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
         }).pipe(Effect.provide(layerTest)),
     );
   }
+
+  it.effect.skipIf(windowsHost)(
+    "reports a new auto-compact limit as soon as Claude Code's settings file changes",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const fixtures = yield* makeTildeProviderFixtures();
+        const linkedSettings = path.join(fixtures.claudeHomePath, "dotfiles-settings.json");
+        const saveLimits = (autoCompactWindow: number) =>
+          fs.writeFileString(
+            linkedSettings,
+            JSON.stringify({
+              autoCompactWindow,
+              modelSettings: { "claude-opus-4-7": { autoCompactWindow: 250_000 } },
+            }),
+          );
+        yield* saveLimits(1_000_000);
+        yield* fs.symlink(linkedSettings, path.join(fixtures.claudeHomePath, "settings.json"));
+        const instanceId = ProviderInstanceId.make("claude_limits");
+        const { registry } = yield* makeProviderInstanceRegistry<ClaudeDriverEnv>({
+          drivers: [ClaudeDriver],
+          configMap: {
+            [instanceId]: {
+              driver: ProviderDriverKind.make("claudeAgent"),
+              enabled: true,
+              config: makeClaudeConfig({
+                enabled: true,
+                binaryPath: fixtures.claudeBinaryPath,
+                homePath: fixtures.claudeHomePath,
+              }),
+            },
+          },
+        });
+        const { snapshot } = (yield* registry.getInstance(instanceId))!;
+        const limitOf = (provider: ServerProvider, slug: string) =>
+          provider.models.find((model) => model.slug === slug)?.autoCompactWindow;
+
+        const before = yield* snapshot.refresh;
+        expect(limitOf(before, "claude-sonnet-4-6")).toBe(1_000_000);
+        expect(limitOf(before, "claude-opus-4-7")).toBe(250_000);
+
+        const changes = yield* Stream.toQueue(snapshot.streamChanges, { capacity: "unbounded" });
+        yield* Effect.yieldNow;
+        yield* saveLimits(400_000);
+        yield* TestClock.adjust("2 seconds");
+
+        const after = yield* Queue.take(changes);
+        expect(limitOf(after, "claude-sonnet-4-6")).toBe(400_000);
+        expect(limitOf(after, "claude-opus-4-7")).toBe(250_000);
+        expect(limitOf(yield* snapshot.getSnapshot, "claude-sonnet-4-6")).toBe(400_000);
+      }).pipe(Effect.provide(layerTest)),
+  );
 
   it.effect(
     "shadows instances whose driver is not registered in this build without failing boot",
