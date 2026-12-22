@@ -11,6 +11,7 @@ import type {
   OrchestrationV2ProviderGoal,
   OrchestrationV2RunStatus,
   OrchestrationV2ProviderFailureClass,
+  OrchestrationV2ShellContextWindow,
   OrchestrationV2ThreadProjection,
   OrchestrationV2ThreadShell,
   PlanId,
@@ -224,6 +225,7 @@ export interface EnvironmentThreadShell {
     NonNullable<OrchestrationV2ThreadShell["pendingBackgroundTasks"]>[number]
   >;
   readonly runningSubagentCount?: number;
+  readonly contextWindow?: OrchestrationV2ShellContextWindow | null;
   readonly providerInstanceHistory: ReadonlyArray<ProviderInstanceId>;
   readonly goal: OrchestrationV2ProviderGoal | null;
   readonly itemCount: number;
@@ -411,6 +413,7 @@ export function presentThreadShell(
     runningSubagentCount:
       thread.runningSubagentCount ??
       (thread.pendingBackgroundTasks ?? []).filter((task) => task.kind === "subagent").length,
+    contextWindow: thread.contextWindow ?? null,
     providerInstanceHistory: thread.providerInstanceHistory ?? [],
     goal: thread.goal ?? null,
     itemCount: thread.itemCount,

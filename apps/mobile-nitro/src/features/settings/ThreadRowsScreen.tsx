@@ -432,7 +432,7 @@ export function ThreadRowsScreen() {
         footer={m(msg("Tap any item to move it between lines, reorder it, or change its style."))}
       >
         {LINES.map((line) => {
-          const tokens = rowLayout[line];
+          const tokens = rowLayout[line].filter((token) => token.id !== "context");
           return (
             <View
               key={line}

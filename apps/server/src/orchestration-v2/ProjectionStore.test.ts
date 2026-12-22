@@ -1893,6 +1893,158 @@ it.effect(
     }).pipe(Effect.provide(layerTest)),
 );
 
+it.effect(
+  "SQL and memory shells report the active provider's newest usage outside rewound runs",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const threadId = yield* addRolledBackRecoveryCandidate("context-window");
+      const initial = yield* store.getThreadProjection(threadId);
+      const at = initial.updatedAt;
+      const activeProviderThreadId = ProviderThreadId.make("provider-thread:context-window:active");
+      const retiredProviderThreadId = ProviderThreadId.make(
+        "provider-thread:context-window:retired",
+      );
+      const rolledBackRun = initial.runs[0]!;
+      const discardedAttemptId = RunAttemptId.make("attempt:context-window:discarded");
+
+      const updateProviderThread = (
+        id: ProviderThreadId,
+        contextUsage: { readonly usedTokens: number; readonly maxTokens: number } | null,
+      ) =>
+        store.apply({
+          id: EventId.make(`event:context-window:${id}:${contextUsage?.usedTokens ?? "none"}`),
+          type: "provider-thread.updated",
+          threadId,
+          occurredAt: at,
+          payload: {
+            id,
+            appThreadId: threadId,
+            driver,
+            providerInstanceId,
+            providerSessionId: null,
+            ownerNodeId: null,
+            nativeThreadRef: null,
+            nativeConversationHeadRef: null,
+            lastRunOrdinal: null,
+            handoffIds: [],
+            forkedFrom: null,
+            status: "active",
+            contextUsage,
+            firstRunOrdinal: 1,
+            createdAt: at,
+            updatedAt: at,
+          },
+        });
+      yield* updateProviderThread(retiredProviderThreadId, {
+        usedTokens: 700_000,
+        maxTokens: 1_000_000,
+      });
+      yield* updateProviderThread(activeProviderThreadId, null);
+      yield* store.apply({
+        id: EventId.make("event:context-window:switched"),
+        type: "thread.provider-switched",
+        threadId,
+        occurredAt: at,
+        payload: { ...initial.thread, activeProviderThreadId },
+      });
+      yield* store.apply({
+        id: EventId.make("event:context-window:attempt"),
+        type: "run-attempt.created",
+        threadId,
+        runId: rolledBackRun.id,
+        occurredAt: at,
+        payload: {
+          id: discardedAttemptId,
+          runId: rolledBackRun.id,
+          attemptOrdinal: 1,
+          rootNodeId: NodeId.make("node:context-window"),
+          providerInstanceId,
+          providerThreadId: activeProviderThreadId,
+          providerTurnId: null,
+          reason: "initial",
+          status: "completed",
+          startedAt: at,
+          completedAt: at,
+        },
+      });
+
+      const reportUsage = (input: {
+        readonly ordinal: number;
+        readonly usedTokens: number;
+        readonly maxTokens: number | null;
+        readonly providerThreadId?: ProviderThreadId;
+        readonly runAttemptId?: RunAttemptId;
+      }) => {
+        const providerThreadId = input.providerThreadId ?? activeProviderThreadId;
+        return store.apply({
+          id: EventId.make(`event:context-window:${providerThreadId}:${input.ordinal}`),
+          type: "provider-turn.updated",
+          threadId,
+          occurredAt: at,
+          payload: {
+            id: ProviderTurnId.make(`turn:${providerThreadId}:${input.ordinal}`),
+            providerThreadId,
+            nodeId: NodeId.make("node:context-window"),
+            runAttemptId: input.runAttemptId ?? null,
+            nativeTurnRef: null,
+            ordinal: input.ordinal,
+            status: "completed",
+            startedAt: at,
+            completedAt: at,
+            tokenUsage: {
+              usedTokens: input.usedTokens,
+              maxTokens: input.maxTokens,
+              updatedAt: DateTime.formatIso(at),
+            },
+          },
+        });
+      };
+      const assertContextWindow = Effect.fnUntraced(function* (
+        expected: { readonly usedTokens: number; readonly maxTokens: number } | undefined,
+      ) {
+        const fromGet = yield* store.getThreadShell(threadId);
+        const fromSnapshot = (yield* store.getShellSnapshot()).threads.find(
+          (row) => row.id === threadId,
+        );
+        const fromMemory = ProjectionStore.threadShellFromProjection(
+          yield* store.getThreadProjection(threadId),
+        );
+        for (const shell of [fromGet, fromSnapshot, fromMemory]) {
+          assert.isDefined(shell);
+          assert.deepEqual(shell?.contextWindow, expected);
+        }
+      });
+
+      yield* reportUsage({
+        ordinal: 9,
+        usedTokens: 900_000,
+        maxTokens: 1_000_000,
+        providerThreadId: retiredProviderThreadId,
+      });
+      yield* reportUsage({
+        ordinal: 8,
+        usedTokens: 800_000,
+        maxTokens: 1_000_000,
+        runAttemptId: discardedAttemptId,
+      });
+      yield* assertContextWindow(undefined);
+
+      yield* updateProviderThread(activeProviderThreadId, {
+        usedTokens: 40_000,
+        maxTokens: 200_000,
+      });
+      yield* assertContextWindow({ usedTokens: 40_000, maxTokens: 200_000 });
+
+      yield* reportUsage({ ordinal: 1, usedTokens: 50_000, maxTokens: 200_000 });
+      yield* reportUsage({ ordinal: 2, usedTokens: 60_000, maxTokens: 200_000 });
+      yield* assertContextWindow({ usedTokens: 60_000, maxTokens: 200_000 });
+
+      yield* reportUsage({ ordinal: 3, usedTokens: 70_000, maxTokens: null });
+      yield* assertContextWindow(undefined);
+    }).pipe(Effect.provide(layerTest)),
+);
+
 const addOrphanedRecoveryCandidate = Effect.fn("addOrphanedRecoveryCandidate")(function* (
   suffix: string,
 ) {

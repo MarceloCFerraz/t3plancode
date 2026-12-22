@@ -19,6 +19,12 @@ export const SIDEBAR_ROW_ITEMS = [
     label: msg({ context: "the AI provider running a thread, shown as its logo" })`Provider`,
   },
   { id: "subagents", label: msg("Running subagents") },
+  {
+    id: "context",
+    label: msg({
+      context: "how full a thread's context window is, shown as a small ring",
+    })`Context used`,
+  },
   // A thread's status, such as Working or Done, shows in the time's place.
   {
     id: "time",
@@ -77,7 +83,7 @@ type DefaultStoredLayout = Readonly<Record<SidebarRowLine, ReadonlyArray<string>
 // The card as it looked before rows could be arranged, so nobody's sidebar changes until they edit
 // it. Running subagents is new; it only shows while a thread runs some.
 const DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
-  top: ["projectIcon", "projectName", "spacer", "time"],
+  top: ["projectIcon", "projectName", "spacer", "context", "time"],
   middle: ["title"],
   bottom: [
     "environment:wide",
@@ -108,7 +114,7 @@ export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
   top: ["projectIcon", "title:wrap", "time"],
   middle: [],
   bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
-  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
+  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues", "context"],
   keep: ["middle", "bottom"],
 };
 
@@ -291,9 +297,11 @@ export function withoutSidebarRowItem(
 
 export type SidebarRowVisibleLine = Exclude<SidebarRowLine, "hidden">;
 
+const JOINS_TITLE_LINE: ReadonlySet<SidebarRowItemId> = new Set(["agents", "context"]);
+
 /**
  * What each line of a thread row holds, or null when it folds away. A line with nothing but
- * agents and spacers folds, and its agents join the title's line. A kept line holds its place
+ * agents, context used and spacers folds, and those two join the title's line. A kept line holds its place
  * unless it has no items at all, which would only add an empty row to every card. A spacer counts:
  * a line holding only a spacer is a blank line someone asked for.
  */
@@ -312,19 +320,20 @@ export function resolveSidebarRowLines(input: {
       line !== input.titleLine &&
       !kept &&
       !tokens.some(
-        (token) => token.id !== "agents" && token.id !== "spacer" && input.hasContent(token),
+        (token) =>
+          !JOINS_TITLE_LINE.has(token.id) && token.id !== "spacer" && input.hasContent(token),
       )
     );
   };
   const folded = (["middle", "bottom"] as const).filter(folds);
-  const foldedAgents = folded.flatMap((line) =>
-    input.lines[line].filter((token) => token.id === "agents"),
+  const joiningTitle = folded.flatMap((line) =>
+    input.lines[line].filter((token) => JOINS_TITLE_LINE.has(token.id)),
   );
   const resolve = (line: SidebarRowVisibleLine) =>
     folded.includes(line as SidebarRowCollapsibleLine)
       ? null
       : line === input.titleLine
-        ? [...input.lines[line], ...foldedAgents]
+        ? [...input.lines[line], ...joiningTitle]
         : input.lines[line];
   return { top: resolve("top"), middle: resolve("middle"), bottom: resolve("bottom") };
 }

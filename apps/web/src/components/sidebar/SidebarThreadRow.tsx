@@ -149,6 +149,7 @@ import {
   SidebarThreadHostPressureLine,
 } from "./SidebarThreadHostPressure";
 import { MiddleTruncate } from "../ui/middle-truncate";
+import { SidebarContextRing } from "./SidebarContextRing";
 import {
   resolveSidebarRowLines,
   sidebarRowItemFlexClassName,
@@ -1633,6 +1634,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         return runningTerminalIds.length > 0 ? terminalStatusIcon : null;
       case "subagents":
         return subagentsBadge;
+      case "context":
+        return thread.contextWindow ? (
+          <SidebarContextRing contextWindow={thread.contextWindow} />
+        ) : null;
       case "pullRequest":
         return prBadge;
       case "issues":

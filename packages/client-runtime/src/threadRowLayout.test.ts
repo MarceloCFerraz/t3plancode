@@ -5,6 +5,7 @@ import {
   MOBILE_DEFAULT_STORED_LAYOUT,
   moveSidebarRowToken,
   resolveSidebarRowLayout,
+  resolveSidebarRowLines,
   setSidebarRowLineKept,
   setSidebarRowTokenForm,
   SIDEBAR_ROW_ITEMS,
@@ -34,6 +35,40 @@ describe("stored thread row layouts", () => {
     expect(layout.hidden.map((token) => token.id)).not.toContain("title");
     expect(layout.keepLines).toEqual([]);
     expect(resolveSidebarRowLayout(storedSidebarRowLayout(layout))).toEqual(layout);
+  });
+});
+
+describe("context used item", () => {
+  it("sits before the time by default and ends the top line of a saved layout that never mentions it", () => {
+    expect(ids(resolveSidebarRowLayout({}).top)).toEqual([
+      "projectIcon",
+      "projectName",
+      "spacer",
+      "context",
+      "time",
+    ]);
+    const saved = resolveSidebarRowLayout({ top: ["title", "time"], bottom: ["branch"] });
+    expect(ids(saved.top)).toEqual(["title", "time", "projectIcon", "projectName", "context"]);
+  });
+
+  it("joins the title's line instead of holding its own line open", () => {
+    const layout = resolveSidebarRowLayout({
+      top: ["projectName", "time"],
+      middle: ["title"],
+      bottom: ["context", "branch"],
+      hidden: ["environment", "terminals", "subagents", "pullRequest", "issues", "agents"],
+    });
+    const linesWith = (shown: ReadonlyArray<string>) =>
+      resolveSidebarRowLines({
+        lines: layout,
+        titleLine: "middle",
+        keepLines: [],
+        hasContent: (token) => shown.includes(token.id),
+      });
+    const folded = linesWith(["title", "context"]);
+    expect(folded.bottom).toBeNull();
+    expect(ids(folded.middle)).toEqual(["title", "context"]);
+    expect(ids(linesWith(["title", "context", "branch"]).bottom)).toEqual(["context", "branch"]);
   });
 });
 

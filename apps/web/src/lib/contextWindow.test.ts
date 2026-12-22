@@ -6,7 +6,7 @@ import { formatContextWindowCompactionMessage } from "../components/chat/compact
 import * as DateTime from "effect/DateTime";
 import { ContextTransferId, ProviderThreadId, RunId, ThreadId } from "@t3tools/contracts";
 import { makeThreadProjectionFixture } from "../test-fixtures";
-import { formatContextWindowTokens } from "./contextWindow";
+import { contextWindowTone, formatContextWindowTokens } from "./contextWindow";
 import {
   deriveLatestContextWindowSnapshot,
   latestProviderTurnTokenUsage,
@@ -178,6 +178,17 @@ describe("latestProviderTurnTokenUsage", () => {
       }),
     ).toBe(true);
   });
+});
+
+it.each([
+  [0, null],
+  [79.9, null],
+  [80, "warning"],
+  [89.9, "warning"],
+  [90, "error"],
+  [100, "error"],
+] as const)("colours a context window %s%% full as %s", (usedPercent, tone) => {
+  expect(contextWindowTone(usedPercent)).toBe(tone);
 });
 
 describe("formatContextWindowTokens", () => {

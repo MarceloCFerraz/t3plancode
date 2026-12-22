@@ -220,6 +220,8 @@ function randomSpecs(random: () => number): ReadonlyArray<PreviewSpec> {
   });
 }
 
+const PREVIEW_CONTEXT_PERCENTS = [18, 46, 83, 7, 95, 62, 31];
+
 const iso = (now: number, minutesAgo: number) =>
   DateTime.formatIso(DateTime.makeUnsafe(now - minutesAgo * 60_000));
 
@@ -296,6 +298,10 @@ function previewThread(
       kind: "subagent" as const,
     })),
     activityRunStartedAt: running ? at(spec.minutesAgo) : undefined,
+    contextWindow: {
+      usedTokens: PREVIEW_CONTEXT_PERCENTS[index % PREVIEW_CONTEXT_PERCENTS.length]! * 10_000,
+      maxTokens: 1_000_000,
+    },
     lastError: spec.status === "failed" ? "The build cache could not be restored." : null,
     pendingRuntimeRequest:
       spec.status === "input" || spec.status === "approval"

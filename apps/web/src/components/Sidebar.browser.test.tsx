@@ -57,6 +57,7 @@ import type { Project } from "../types";
 import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
+import { SharedTooltipProvider } from "./ui/shared-tooltip";
 import { SidebarProvider } from "./ui/sidebar";
 
 vi.mock(import("../state/olderSettledShelf"), async (original) => {
@@ -976,7 +977,7 @@ describe("sidebar thread card layout", () => {
     }
   });
 
-  it("shows the running subagents badge on a Working thread with no pending background tasks", async () => {
+  it("shows the context ring and running subagents badge on a Working thread with no pending background tasks", async () => {
     await using _viewport = await useDesktopViewport();
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
@@ -1006,6 +1007,7 @@ describe("sidebar thread card layout", () => {
       },
       pendingBackgroundTasks: [],
       runningSubagentCount: 4,
+      contextWindow: { usedTokens: 182_000, maxTokens: 1_000_000 },
     });
     const workingWithoutSubagents = makeThreadFixture({
       environmentId: proj.environmentId,
@@ -1048,11 +1050,13 @@ describe("sidebar thread card layout", () => {
     });
 
     await using screen = await render(
-      <SidebarProvider>
-        <div className="flex w-64 min-w-0 flex-col overflow-hidden">
-          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-        </div>
-      </SidebarProvider>,
+      <SharedTooltipProvider>
+        <SidebarProvider>
+          <div className="flex w-64 min-w-0 flex-col overflow-hidden">
+            <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+          </div>
+        </SidebarProvider>
+      </SharedTooltipProvider>,
     );
 
     const workingToggle = screen.getByRole("button", { name: /^Working\s*2$/ });
@@ -1074,5 +1078,10 @@ describe("sidebar thread card layout", () => {
     expect(badge).not.toBeNull();
     expect(badge?.textContent).toBe("4");
     expect(withoutBadgeRow.querySelector('[role="img"][aria-label*="subagent"]')).toBeNull();
+
+    expect(withoutBadgeRow.querySelector('[role="img"][aria-label$="tokens"]')).toBeNull();
+    const contextRing = screen.getByRole("img", { name: "182K / 1M tokens" });
+    await userEvent.hover(contextRing);
+    await expect.element(page.getByText("182K / 1M tokens")).toBeVisible();
   });
 });

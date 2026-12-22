@@ -499,13 +499,14 @@ describe("compact shell wire codec", () => {
     expect(() => decodeHttp(badIdsWire)).toThrow();
   });
 
-  it("preserves runningSubagentCount (omitted, explicit 0, and > 0) in compact snapshots and sparse patches", () => {
+  it("preserves contextWindow and runningSubagentCount (omitted, explicit 0, and > 0) in compact snapshots and sparse patches", () => {
     const omitted = makeFullThreadShell("thread:subagents-omitted");
     const explicitZero = makeFullThreadShell("thread:subagents-zero", {
       runningSubagentCount: 0,
     });
     const active = makeFullThreadShell("thread:subagents-active", {
       runningSubagentCount: 3,
+      contextWindow: { usedTokens: 182_000, maxTokens: 1_000_000 },
     });
     const snapshot: OrchestrationV2ShellHttpSnapshot = {
       schemaVersion: 1,

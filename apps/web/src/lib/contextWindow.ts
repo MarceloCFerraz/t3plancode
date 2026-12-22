@@ -10,6 +10,13 @@ function formatFraction(value: number, locale: string | undefined): string {
   return format.format(value);
 }
 
+/** The colour a context window meter takes as it fills up, or null while there is plenty of room. */
+export function contextWindowTone(usedPercent: number): "error" | "warning" | null {
+  if (usedPercent >= 90) return "error";
+  if (usedPercent >= 80) return "warning";
+  return null;
+}
+
 // Callers pass `useFormattingLocale()` so the React Compiler re-formats on a language switch.
 export function formatContextWindowTokens(
   value: number | null,

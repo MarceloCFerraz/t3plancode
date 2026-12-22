@@ -2651,6 +2651,7 @@ export function threadRowItemNode(
       ) : null;
     case "spacer":
       return <View className="flex-1" />;
+    case "context":
     case "terminals":
       return null;
   }

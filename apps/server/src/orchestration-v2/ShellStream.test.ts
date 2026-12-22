@@ -887,6 +887,20 @@ describe("diffThreadShell and applyShellStreamWireOptions", () => {
       updatedAt: at(100),
     });
 
+    const withUsage = fullShell("a", { contextWindow: { usedTokens: 10, maxTokens: 100 } });
+    expect(
+      diffThreadShell(
+        withUsage,
+        fullShell("a", { contextWindow: { usedTokens: 10, maxTokens: 100 } }),
+      ),
+    ).toEqual({});
+    expect(
+      diffThreadShell(
+        withUsage,
+        fullShell("a", { contextWindow: { usedTokens: 20, maxTokens: 100 } }),
+      ),
+    ).toEqual({ contextWindow: { usedTokens: 20, maxTokens: 100 } });
+
     const withOrderKey = fullShell("a", { activeOrderKey: "a0" });
     expect(diffThreadShell(withOrderKey, base)).toBeNull();
 

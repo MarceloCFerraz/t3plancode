@@ -78,6 +78,7 @@ import {
   OrchestrationV2ProviderSessionJson as OrchestrationV2ProviderSessionJsonSchema,
   OrchestrationV2ProviderThreadJson as OrchestrationV2ProviderThreadJsonSchema,
   OrchestrationV2ProviderTurnJson as OrchestrationV2ProviderTurnJsonSchema,
+  OrchestrationV2ProviderTurnTokenUsage,
   OrchestrationV2RunAttemptJson as OrchestrationV2RunAttemptJsonSchema,
   OrchestrationV2RunJson as OrchestrationV2RunJsonSchema,
   OrchestrationV2RuntimeRequestJson as OrchestrationV2RuntimeRequestJsonSchema,
@@ -1470,6 +1471,7 @@ type ShellThreadRow = {
   readonly latest_user_message_at: string | null;
   readonly latest_user_authored_message_at: string | null;
   readonly has_actionable_proposed_plan: number;
+  readonly context_token_usage_json: string | null;
 };
 
 type ShellRunRow = {
@@ -1656,6 +1658,9 @@ const decodeProviderThreadPayload = Schema.decodeUnknownEffect(
 );
 const decodeProviderTurnPayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2ProviderTurnJsonSchema),
+);
+const decodeProviderTurnTokenUsage = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(OrchestrationV2ProviderTurnTokenUsage),
 );
 const decodeRuntimeRequestPayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2RuntimeRequestJsonSchema),
@@ -2228,6 +2233,13 @@ export function threadShellFromProjection(
     ...(runningSubagentCount > 0 || pendingBackgroundTasks.some((task) => task.kind === "subagent")
       ? { runningSubagentCount }
       : {}),
+    ...contextWindowForShell(
+      latestContextTokenUsage(projection) ??
+        activeProviderContextUsage(
+          projection.providerThreads,
+          projection.thread.activeProviderThreadId,
+        ),
+    ),
     providerInstanceHistory: providerInstanceHistoryForShell({
       threadId: projection.thread.id,
       providerThreads: projection.providerThreads,
@@ -2283,6 +2295,60 @@ function providerInstanceHistoryForShell(input: {
     }
   }
   return history;
+}
+
+type ShellContextUsage = Pick<OrchestrationV2ProviderTurnTokenUsage, "usedTokens" | "maxTokens">;
+
+/** The shell's context window field, or no field when the usage has no window size to fill. */
+function contextWindowForShell(
+  usage: ShellContextUsage | null,
+): Pick<OrchestrationV2ThreadShell, "contextWindow"> {
+  return usage?.maxTokens
+    ? { contextWindow: { usedTokens: usage.usedTokens, maxTokens: usage.maxTokens } }
+    : {};
+}
+
+/**
+ * Usage from the newest turn of the active provider thread that reported any. Turns of rewound runs
+ * describe context the conversation dropped. The shell SQL reads `context_token_usage_json` alike.
+ */
+function latestContextTokenUsage(
+  projection: Pick<
+    OrchestrationV2ThreadProjection,
+    "thread" | "providerTurns" | "runs" | "attempts"
+  >,
+): OrchestrationV2ProviderTurnTokenUsage | null {
+  const rolledBackRunIds = new Set(
+    projection.runs.filter((run) => run.status === "rolled_back").map((run) => run.id),
+  );
+  const discardedAttemptIds = new Set(
+    projection.attempts
+      .filter((attempt) => rolledBackRunIds.has(attempt.runId))
+      .map((attempt) => attempt.id),
+  );
+  return (
+    projection.providerTurns
+      .filter(
+        (turn) =>
+          turn.providerThreadId === projection.thread.activeProviderThreadId &&
+          turn.tokenUsage !== undefined &&
+          (turn.runAttemptId === null || !discardedAttemptIds.has(turn.runAttemptId)),
+      )
+      .toSorted((left, right) => right.ordinal - left.ordinal)[0]?.tokenUsage ?? null
+  );
+}
+
+/**
+ * Usage kept on the active provider thread, for providers that report none on their turns. Turn
+ * usage wins when there is any, because this one can lag behind it.
+ */
+function activeProviderContextUsage(
+  providerThreads: ReadonlyArray<OrchestrationV2ThreadProjection["providerThreads"][number]>,
+  activeProviderThreadId: OrchestrationV2ThreadProjection["thread"]["activeProviderThreadId"],
+): ShellContextUsage | null {
+  return (
+    providerThreads.find((thread) => thread.id === activeProviderThreadId)?.contextUsage ?? null
+  );
 }
 
 function activeProviderGoalForShell(
@@ -2363,6 +2429,7 @@ type ShellThreadState = {
   readonly hasActionableProposedPlan: boolean;
   readonly pendingBackgroundTasks: OrchestrationV2ThreadShell["pendingBackgroundTasks"];
   readonly runningSubagentCount: number;
+  readonly contextTokenUsage: ShellContextUsage | null;
   readonly providerInstanceHistory: OrchestrationV2ThreadShell["providerInstanceHistory"];
   readonly goal: OrchestrationV2ThreadShell["goal"];
   readonly itemCount: number;
@@ -2552,6 +2619,7 @@ function shellFromState(input: {
     (input.state.pendingBackgroundTasks?.some((task) => task.kind === "subagent") ?? false)
       ? { runningSubagentCount: input.state.runningSubagentCount }
       : {}),
+    ...contextWindowForShell(input.state.contextTokenUsage),
     providerInstanceHistory: input.state.providerInstanceHistory,
     goal: input.state.goal,
     itemCount: input.state.itemCount,
@@ -10640,7 +10708,24 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 WHERE plan.thread_id = t.thread_id
                   AND plan.kind = 'proposed_plan'
                   AND plan.status = 'active'
-              ) AS has_actionable_proposed_plan
+              ) AS has_actionable_proposed_plan,
+              (
+                SELECT json_extract(turn.payload_json, '$.tokenUsage')
+                FROM orchestration_v2_projection_provider_turns turn
+                WHERE turn.provider_thread_id =
+                    json_extract(t.payload_json, '$.activeProviderThreadId')
+                  AND turn.thread_id = t.thread_id
+                  AND json_extract(turn.payload_json, '$.tokenUsage') IS NOT NULL
+                  AND NOT EXISTS (
+                    SELECT 1
+                    FROM orchestration_v2_projection_run_attempts attempt
+                    JOIN orchestration_v2_projection_runs run ON run.run_id = attempt.run_id
+                    WHERE attempt.attempt_id = turn.run_attempt_id
+                      AND run.status = 'rolled_back'
+                  )
+                ORDER BY turn.ordinal DESC
+                LIMIT 1
+              ) AS context_token_usage_json
             FROM orchestration_v2_projection_threads t
             LEFT JOIN orchestration_v2_projection_runs active ON active.run_id = (
               SELECT r.run_id
@@ -11441,6 +11526,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           hasActionableProposedPlan: row.has_actionable_proposed_plan === 1,
           pendingBackgroundTasks,
           runningSubagentCount,
+          contextTokenUsage:
+            row.context_token_usage_json === null
+              ? activeProviderContextUsage(
+                  providerThreadsByThreadId.get(thread.id) ?? [],
+                  thread.activeProviderThreadId,
+                )
+              : yield* decodeProviderTurnTokenUsage(row.context_token_usage_json),
           providerInstanceHistory: providerInstanceHistoryForShell({
             threadId: thread.id,
             providerThreads: providerThreadsByThreadId.get(thread.id) ?? [],
