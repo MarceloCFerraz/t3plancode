@@ -6050,10 +6050,22 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       readOnly: false,
     },
     {
-      case: "an ask rule naming another tool, which may be a server-wide alias rule",
-      rules: [{ behavior: "ask", rule: "mcp__probe_server__refresh" }],
+      case: "rules naming other tools on the same server",
+      rules: [
+        { behavior: "ask", rule: "mcp__probe_server__refresh" },
+        { behavior: "deny", rule: "mcp__probe_server__delete_weather" },
+        { behavior: "deny", rule: "mcp__probe_server__delete_*" },
+      ],
       called: true,
-      readOnly: false,
+      readOnly: true,
+    },
+    {
+      case: "a server-wide deny rule for another connected server",
+      rules: [{ behavior: "deny", rule: "mcp__claude_ai_Supabase" }],
+      server: "claude.ai Atlassian MCP",
+      tool: "getJiraIssue",
+      called: true,
+      readOnly: true,
     },
     {
       case: "a deny wildcard that may match only a server alias",
@@ -6094,6 +6106,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             name: server,
             tools: [{ ...PROBE_SERVER_STATUS.tools[1], name: tool }],
           },
+          { name: "claude.ai Supabase", status: "connected", tools: [] },
         ]),
         listPermissionRules:
           testCase.rules === "unreadable"
