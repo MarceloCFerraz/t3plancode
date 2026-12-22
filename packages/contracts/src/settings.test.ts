@@ -13,6 +13,7 @@ import {
   ClaudeSettings,
   DEFAULT_SERVER_SETTINGS,
   requiredScopesForProjectMutation,
+  claudeAutoCompactWindowSetting,
   resolveIdleCompaction,
   resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
@@ -140,6 +141,20 @@ describe("custom model settings", () => {
       { slug: "named", name: "Named", capabilities },
     ]);
   });
+});
+
+it("reads the auto-compact limit set on a Claude instance", () => {
+  const settings = decodeServerSettings({
+    providerInstances: {
+      claude_work: { driver: "claudeAgent", config: { autoCompactWindow: "300000" } },
+      claude_personal: { driver: "claudeAgent", config: { autoCompactWindow: "" } },
+    },
+  });
+  const limitOf = (instanceId: string) =>
+    claudeAutoCompactWindowSetting(settings, ProviderInstanceId.make(instanceId));
+  expect(limitOf("claude_work")).toBe(300_000);
+  expect(limitOf("claude_personal")).toBeNull();
+  expect(limitOf("codex")).toBeNull();
 });
 
 describe("resolveIdleCompaction", () => {

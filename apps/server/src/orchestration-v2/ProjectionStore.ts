@@ -2297,14 +2297,25 @@ function providerInstanceHistoryForShell(input: {
   return history;
 }
 
-type ShellContextUsage = Pick<OrchestrationV2ProviderTurnTokenUsage, "usedTokens" | "maxTokens">;
+type ShellContextUsage = Pick<
+  OrchestrationV2ProviderTurnTokenUsage,
+  "usedTokens" | "maxTokens" | "autoCompactWindow"
+>;
 
 /** The shell's context window field, or no field when the usage has no window size to fill. */
 function contextWindowForShell(
   usage: ShellContextUsage | null,
 ): Pick<OrchestrationV2ThreadShell, "contextWindow"> {
   return usage?.maxTokens
-    ? { contextWindow: { usedTokens: usage.usedTokens, maxTokens: usage.maxTokens } }
+    ? {
+        contextWindow: {
+          usedTokens: usage.usedTokens,
+          maxTokens: usage.maxTokens,
+          ...(usage.autoCompactWindow === undefined
+            ? {}
+            : { autoCompactWindow: usage.autoCompactWindow }),
+        },
+      }
     : {};
 }
 

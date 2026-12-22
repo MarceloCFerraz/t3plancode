@@ -1636,7 +1636,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         return subagentsBadge;
       case "context":
         return thread.contextWindow ? (
-          <SidebarContextRing contextWindow={thread.contextWindow} />
+          <SidebarContextRing
+            environmentId={thread.environmentId}
+            providerInstanceId={modelInstanceId}
+            contextWindow={thread.contextWindow}
+          />
         ) : null;
       case "pullRequest":
         return prBadge;
