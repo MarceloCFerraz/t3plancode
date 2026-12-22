@@ -4021,6 +4021,11 @@ export default function ChatView(props: ChatViewProps) {
                   isWorking={isWorking}
                   runlessWorkActive={runlessWorkStartedAt !== null}
                   isCompacting={isCompacting}
+                  compactingTokens={
+                    isCompacting || runlessWorkStartedAt !== null
+                      ? (activeContextWindow?.usedTokens ?? null)
+                      : null
+                  }
                   awaitingUser={
                     activePendingApproval !== null
                       ? "approval"

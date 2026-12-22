@@ -276,6 +276,65 @@ function setup({ scheduledTasks = [] as ReadonlyArray<{ id: string; title: strin
   environmentQuery.data = { tasks: scheduledTasks };
 }
 
+describe("compacting token count", () => {
+  const runId = RunId.make("run-1");
+  const compaction = (status: string, label: string, counts = {}) =>
+    work("compaction", {
+      runId,
+      label,
+      tone: "info",
+      sourceActivityKind: "context-compaction",
+      toolLifecycleStatus: status === "running" ? "inProgress" : status,
+      structuredPayload: { type: "compaction", status, ...counts },
+    });
+  const running = {
+    isWorking: true,
+    isCompacting: true,
+    runningRunId: runId,
+    activeTurnStartedAt: CREATED_AT,
+  };
+
+  it.each([
+    [182_000, "Compacting context · 182K tokens"],
+    [null, "Compacting context"],
+    [0, "Compacting context"],
+  ])("labels the live divider when the thread holds %s tokens", async (compactingTokens, label) => {
+    await using screen = await renderTimeline([compaction("running", "Compacting context")], {
+      ...running,
+      compactingTokens,
+    });
+    await expect
+      .element(screen.getByRole("separator", { name: label, exact: true }))
+      .toBeInTheDocument();
+  });
+
+  it("shows the size in the working row until a divider exists", async () => {
+    await using screen = await renderTimeline([message("Hello", { runId })], {
+      ...running,
+      compactingTokens: 182_000,
+    });
+    await vi.waitFor(() => expect(screen.text()).toMatch(/Compacting for .+· 182K tokens/));
+  });
+
+  it("leaves a finished compaction's own counts alone", async () => {
+    await using screen = await renderTimeline(
+      [
+        compaction("completed", "Context compacted 899K → 19K tokens", {
+          beforeTokenCount: 899_000,
+          afterTokenCount: 19_000,
+        }),
+      ],
+      { compactingTokens: 182_000 },
+    );
+    await expect
+      .element(
+        screen.getByRole("separator", { name: "Context compacted 899K → 19K tokens", exact: true }),
+      )
+      .toBeInTheDocument();
+    expect(screen.text()).not.toContain("182K");
+  });
+});
+
 const TASK_ID = ScheduledTaskId.make("task-1");
 const AUTOMATION_PROMPT = "Triage the inbox\n\nLabel every new issue and close duplicates.";
 

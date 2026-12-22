@@ -113,6 +113,8 @@ export interface TimelineRowSharedState {
 export interface TimelineRowActivityState {
   isWorking: boolean;
   isCompacting: boolean;
+  /** The thread's context size while it compacts, or null when unknown or not compacting. */
+  compactingTokens: number | null;
   isRevertingCheckpoint: boolean;
   awaitingUser: boolean;
   isPreparingWorktree: boolean;

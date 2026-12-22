@@ -1,9 +1,11 @@
-import { useMessages } from "gt-react";
-import { type ReactNode } from "react";
+import { formatTokens } from "@t3tools/shared/usageFormat";
+import { useGT, useMessages } from "gt-react";
+import { use, type ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { TimelineRowActivityCtx } from "./timelineRowContext";
 
 export const MESSAGE_HEADING_LEVEL = 3;
 
@@ -40,6 +42,13 @@ export function TimelineRowTimestamp({
       {formatDayAwareTimestamp(createdAt, timestampFormat, undefined, undefined, m)}
     </SharedTooltipTrigger>
   );
+}
+
+/** Follows a live compaction's label with the size of the thread, or null when it is unknown. */
+export function useCompactingTokensSuffix(): string | null {
+  const gt = useGT();
+  const { compactingTokens } = use(TimelineRowActivityCtx);
+  return compactingTokens ? gt`· ${{ tokens: formatTokens(compactingTokens) }} tokens` : null;
 }
 
 export function ActivityShimmerOverlay({

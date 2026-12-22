@@ -131,7 +131,11 @@ import {
   type TimelineRow,
 } from "./timelineRowContext";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
-import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
+import {
+  TimelineRowTimestamp,
+  ActivityShimmerOverlay,
+  useCompactingTokensSuffix,
+} from "./TimelineRowParts";
 import {
   WorkGroupSection,
   WorkingTimelineRow,
@@ -279,6 +283,8 @@ interface MessagesTimelineProps {
   onOpenWorktreeSetupTerminal?: (terminalId: string) => void;
   isPreparingWorktree?: boolean;
   isCompacting?: boolean;
+  /** See TimelineRowActivityState.compactingTokens. */
+  compactingTokens?: number | null;
   awaitingUser?: "approval" | "input" | null;
   /** Which request is waiting, so a second one of the same kind is announced too. */
   awaitingRequestId?: string | null;
@@ -417,6 +423,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   onOpenWorktreeSetupTerminal,
   isPreparingWorktree = false,
   isCompacting = false,
+  compactingTokens = null,
   awaitingUser = null,
   awaitingRequestId = null,
   listRef,
@@ -1384,6 +1391,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const activityState: TimelineRowActivityState = {
     isWorking,
     isCompacting: compactionAwaitingRow,
+    compactingTokens,
     isRevertingCheckpoint,
     backgroundWorktreeSetup,
     awaitingUser: awaitingUser !== null,
@@ -2071,6 +2079,8 @@ function ContextCompactionTimelineRow({
         ? gt`${{ title: row.title }} ${{ before: row.tokenCounts.before }} → ${{ after: row.tokenCounts.after }} tokens`
         : row.title
       : row.label;
+  const compactingTokensSuffix = useCompactingTokensSuffix();
+  const activeSuffix = row.active ? compactingTokensSuffix : null;
   const content = (
     <span className="flex min-w-0 items-center gap-1.5">
       {row.failed ? (
@@ -2099,6 +2109,7 @@ function ContextCompactionTimelineRow({
       ) : (
         label
       )}
+      {activeSuffix ? <span className="shrink-0 whitespace-nowrap">{activeSuffix}</span> : null}
       {row.failure ? (
         // oxlint-disable-next-line t3code/no-untranslated-copy -- separator before server-authored failure text
         <span className="min-w-0 opacity-80">&middot; {row.failure}</span>
@@ -2108,7 +2119,9 @@ function ContextCompactionTimelineRow({
   return (
     <div
       role="separator"
-      aria-label={row.failure ? `${label}: ${row.failure}` : label}
+      aria-label={
+        row.failure ? `${label}: ${row.failure}` : activeSuffix ? `${label} ${activeSuffix}` : label
+      }
       className={cn(
         "mx-auto flex w-full max-w-(--chat-content-max-width) items-center gap-3 py-1 text-xs",
         row.failed ? "text-destructive" : "text-muted-foreground",

@@ -44,7 +44,11 @@ import {
   type TimelineRow,
 } from "./timelineRowContext";
 import { ProviderStartingIcon } from "./ProviderStartingIcon";
-import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
+import {
+  TimelineRowTimestamp,
+  ActivityShimmerOverlay,
+  useCompactingTokensSuffix,
+} from "./TimelineRowParts";
 import {
   failedToolIconClassName,
   toolIconAcceptsTint,
@@ -415,6 +419,7 @@ function BackgroundWorktreeSetupChip({ snapshot }: { snapshot: WorktreeSetupSnap
 }
 
 function CompactingLabel({ createdAt }: { createdAt: string | null }) {
+  const compactingTokensSuffix = useCompactingTokensSuffix();
   return (
     <span className="inline-flex items-center gap-1.5">
       <Minimize2Icon aria-hidden="true" className="size-3" />
@@ -427,6 +432,7 @@ function CompactingLabel({ createdAt }: { createdAt: string | null }) {
       ) : (
         <T>Compacting…</T>
       )}
+      {compactingTokensSuffix ? <span>{compactingTokensSuffix}</span> : null}
     </span>
   );
 }
